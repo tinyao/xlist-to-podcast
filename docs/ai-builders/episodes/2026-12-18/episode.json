@@ -1,0 +1,16 @@
+{
+  "id": "7bb10eda-a2d7-44ad-ab0e-1f27a364b3e1",
+  "podcast_id": "ai-builders",
+  "date": "2026-12-18",
+  "title": "",
+  "script": "",
+  "shownotes": "",
+  "audio_path": "",
+  "audio_duration": 0,
+  "audio_size": 0,
+  "tweet_count": 0,
+  "status": "failed",
+  "error_msg": "LLM 未返回有效的 <script> 内容",
+  "created_at": "2026-12-17T23:26:52.462647",
+  "audio_url": ""
+}
