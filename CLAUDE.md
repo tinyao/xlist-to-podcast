@@ -17,6 +17,8 @@ python -m generate --regenerate-date YYYY-MM-DD --podcast <ID>  # reuse existing
 python preview_content.py --podcast <ID> --date YYYY-MM-DD                  # preview LLM output with existing posts
 python preview_content.py --podcast <ID> --date YYYY-MM-DD --prompt <file>  # use custom prompt file
 python preview_content.py --podcast <ID> --date YYYY-MM-DD --extra-prompt "..." # append extra instructions
+python -m evals.run gen --run NAME [--dates ...]    # write scripts for the test days (Claude subscription quota)
+python -m evals.run score --run NAME [--dates ...]  # judge style, facts and topic selection against evals/cases
 ```
 
 ## Architecture
@@ -41,11 +43,14 @@ podcasts.yaml → generate.py (GitHub Actions) → OSS (audio) + docs/ (feed.xml
 │   ├── main.py          # Minimal FastAPI for local static file serving
 │   └── services/
 │       ├── twitter.py   # X API v2 client
-│       ├── llm.py       # LLM content generation
+│       ├── links.py     # Reads the public articles that posts link to
+│       ├── llm.py       # LLM content generation (topic votes → draft → review/edit ×2 → fact check)
 │       ├── tts.py       # OpenAI TTS
 │       ├── feed.py      # RSS feed generation
 │       ├── feishu.py    # Feishu webhook notification (interactive card)
 │       └── oss.py       # Alibaba Cloud OSS (audio upload only)
+├── prompts/             # tech-daily-v5 (writer), plan, listen, review, edit, factcheck
+├── evals/               # Script quality evals: run.py + cases/{date}.md
 ├── requirements.txt
 ├── preview_content.py   # Test LLM output with existing posts (no TTS/Twitter)
 ├── .github/workflows/generate.yml          # Hourly cron + manual dispatch
@@ -87,5 +92,7 @@ docs/
 - **Blocking calls** in the pipeline use `asyncio.to_thread()`.
 - **Episode URLs** — `audio_url` is injected into `episode.json` at generation time since Pydantic `@property` fields don't serialize.
 - **Feishu notification** — Optional per-podcast webhook. Sends interactive card after episode is fully generated. Failure only logs warning, never blocks pipeline. `--test-feishu` flag tests with existing episodes.
+- **Script generation** — Podcasts with `edit_prompt_file` go through several LLM calls: three independent topic votes (posts only, so topics with a long article aren't favoured), a draft, a chief-editor review, two listener-review + edit rounds, then a fact check that only swaps out wrong sentences. Item counts, lengths and overused phrases are counted in code and handed to the editor.
+- **Linked articles are never published** — `links.py` output is used in memory only. This repo and `docs/` are public, so don't write article text to either.
 - **Failures** — A failed episode is never copied to `docs/`; the run exits non-zero and CI keeps its `.md` files as an artifact. Later hourly runs the same day retry.
 - **CI publish strategy** — New episodes (detected by `episode.json` in diff) create a PR for review; other changes (feed.xml, cover, index updates) push directly to main.

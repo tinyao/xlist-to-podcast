@@ -16,6 +16,7 @@
 #   frequency       — 发布频率：daily（每天）/ weekly（每周），默认 daily（可选）
 #   publish_day     — 每周发布星期（0=周一..6=周日），仅 frequency=weekly 时生效（可选）
 #   prompt_file     — 自定义 prompt 模板文件路径（相对于仓库根目录，如 "prompts/tech-daily.md"）（可选，默认按 language 选择内置模板）
+#   edit_prompt_file — 编辑 prompt 文件路径，初稿写完后再审改一遍（可选）
 #   extra_prompt    — 补充 LLM 提示词，追加到默认 prompt 末尾（可选）
 #   cover_file      — 封面图路径（相对于仓库根目录 covers/ 目录）
 #   owner_name      — iTunes 播客所有者姓名（可选）
@@ -53,6 +54,7 @@ podcasts:
     voice: "nova"
     language: "zh"
     prompt_file: "prompts/tech-daily-v5.md"
+    edit_prompt_file: "prompts/edit-v1.md"
     publish_hour: 7
     cover_file: "ai-daily.jpg"
     owner_name: "Ryan Yao"
