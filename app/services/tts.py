@@ -3,7 +3,10 @@ import io
 import json
 import logging
 import re
+import subprocess
+import tempfile
 import uuid
+from pathlib import Path
 
 import requests
 from mutagen.mp3 import MP3
@@ -18,10 +21,38 @@ _DOUBAO_MAX_CHARS = 4000  # 豆包 TTS 单次请求字符上限
 _DOUBAO_API_URL = "https://openspeech.bytedance.com/api/v1/tts"
 
 
+_SECTION_PAUSE_SECONDS = 1.0  # 两条新闻之间的停顿
+
+
+def _split_sections(text: str) -> list[str]:
+    """按单独一行的 --- 切成若干条新闻。分隔符本身不朗读。"""
+    return [s.strip() for s in re.split(r"(?m)^\s*-{3,}\s*$", text) if s.strip()]
+
+
+def _join_with_pauses(parts: list[bytes], pause: float = _SECTION_PAUSE_SECONDS) -> bytes:
+    """拼接多段 MP3，段与段之间插入静音。"""
+    if len(parts) == 1:
+        return parts[0]
+    with tempfile.TemporaryDirectory() as tmp:
+        cmd = ["ffmpeg", "-v", "error", "-y"]
+        for i, part in enumerate(parts):
+            path = Path(tmp) / f"{i}.mp3"
+            path.write_bytes(part)
+            cmd += ["-i", str(path)]
+        last = len(parts) - 1
+        filters = [f"[{i}:a]apad=pad_dur={pause if i < last else 0}[a{i}]" for i in range(len(parts))]
+        filters.append("".join(f"[a{i}]" for i in range(len(parts))) + f"concat=n={len(parts)}:v=0:a=1[out]")
+        out = Path(tmp) / "out.mp3"
+        cmd += ["-filter_complex", ";".join(filters), "-map", "[out]", "-b:a", "128k", str(out)]
+        subprocess.run(cmd, check=True, capture_output=True, text=True)
+        return out.read_bytes()
+
+
 def _split_text(text: str, max_chars: int = _MAX_CHARS) -> list[str]:
     """按句子边界切割长文本，避免在句子中间断开。"""
     # 匹配中英文句末标点
-    sentences = re.split(r"(?<=[。！？.!?])\s*", text)
+    # 只在标点后切，换行留在下一句开头，让 TTS 能在段落间停顿
+    sentences = re.split(r"(?<=[。！？.!?])", text)
     chunks: list[str] = []
     current = ""
     for sentence in sentences:
@@ -114,10 +145,8 @@ def text_to_speech(text: str, voice: str, provider: str = "openai") -> tuple[byt
 
     provider: "openai" 或 "doubao"
     """
-    if provider == "doubao":
-        mp3_bytes = _doubao_tts(text, voice)
-    else:
-        mp3_bytes = _openai_tts(text, voice)
+    synthesize = _doubao_tts if provider == "doubao" else _openai_tts
+    mp3_bytes = _join_with_pauses([synthesize(s, voice) for s in _split_sections(text)])
 
     # 计算时长
     audio = MP3(io.BytesIO(mp3_bytes))
