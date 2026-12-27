@@ -19,7 +19,7 @@ podcasts.yaml → GitHub Actions (hourly) → OSS (audio) + GitHub Pages (feed)
 
 ```bash
 cp .env.example .env
-# 填入 Twitter / OpenAI / OSS 密钥；撰稿默认使用本机已登录的 Claude CLI
+# 填入 Twitter / OpenAI / OSS 密钥；撰稿默认使用本机已登录的 Claude CLI；拼接音频需要 ffmpeg
 ```
 
 ### 2. 定义播客

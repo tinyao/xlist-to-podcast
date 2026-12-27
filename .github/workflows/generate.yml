@@ -50,6 +50,10 @@ jobs:
         with:
           node-version: '20'
 
+      # 拼接音频、在新闻之间插入停顿
+      - name: Ensure ffmpeg
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+
       - name: Install Claude CLI
         run: npm install -g @anthropic-ai/claude-code
 
