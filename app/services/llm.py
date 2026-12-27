@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -25,6 +26,9 @@ _OPENROUTER_MODEL = "deepseek/deepseek-v4-pro"
 _OPENROUTER_MAX_TOKENS = 65536
 
 _CLAUDE_CLI_TIMEOUT = 1200
+
+# 正常文稿在 3000 字以上；远低于此说明模型没把正文写进 <script>
+_MIN_SCRIPT_CHARS = 500
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -99,6 +103,8 @@ def _build_prompt(
     format_kwargs = dict(
         podcast_name=podcast_name,
         date=today.strftime("%Y年%m月%d日") if language == "zh" else today.strftime("%B %d, %Y"),
+        date_compact=today.strftime("%Y%m%d"),
+        weekday=f"星期{'一二三四五六日'[today.weekday()]}" if language == "zh" else today.strftime("%A"),
         count=tweets.count,
         tweets_text=tweets.text,
         time_window=time_window,
@@ -136,6 +142,8 @@ def _generate_via_claude_cli(prompt: str) -> str:
         )
 
     logger.info("Using Claude CLI for content generation (%d chars prompt)", len(prompt))
+    # 有 ANTHROPIC_API_KEY 时 CLI 会优先按 API 计费，去掉它以确保走订阅
+    env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
     proc = subprocess.Popen(
         [
             claude_path,
@@ -145,7 +153,11 @@ def _generate_via_claude_cli(prompt: str) -> str:
             "--output-format", "stream-json",
             "--verbose",
             "--no-session-persistence",
+            # 推文是不可信输入，撰稿不需要工具；也不加载本机的 CLAUDE.md、hooks、skills
+            "--safe-mode",
+            "--tools", "",
         ],
+        env=env,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -333,5 +345,7 @@ def generate_content(
 
     if not script:
         raise ValueError("LLM 未返回有效的 <script> 内容")
+    if len(script) < _MIN_SCRIPT_CHARS:
+        raise ValueError(f"LLM 返回的文稿过短（{len(script)} 字），可能没有按格式输出")
 
     return script, shownotes, title

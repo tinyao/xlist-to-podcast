@@ -1,8 +1,10 @@
 import unittest
+from datetime import date
 from types import SimpleNamespace
 from unittest import mock
 
 from app.services import llm
+from app.services.twitter import FetchResult
 
 
 def _call(content, finish_reason):
@@ -26,6 +28,25 @@ class OpenRouterTest(unittest.TestCase):
         self.assertEqual(content, "<script>x</script>")
         # 实测单次推理可超过 16K tokens
         self.assertGreaterEqual(kwargs["max_tokens"], 65536)
+
+
+class GenerateContentTest(unittest.TestCase):
+    def test_rejects_placeholder_script(self):
+        with mock.patch.object(llm.settings, "llm_backend", "openrouter"), \
+                mock.patch.object(llm, "_generate_via_openrouter", return_value="<script>朗读稿</script>\n正文"):
+            with self.assertRaisesRegex(ValueError, "过短"):
+                llm.generate_content(FetchResult(count=1, text="x"), "Show", "zh", date(2026, 12, 20))
+
+
+class PromptTest(unittest.TestCase):
+    def test_v5_prompt_renders_date_weekday_and_posts(self):
+        prompt = llm._build_prompt(
+            FetchResult(count=1, text="POST {raw}"), "Show", "zh", date(2026, 12, 20),
+            "daily", "", "prompts/tech-daily-v5.md", None,
+        )
+        self.assertIn("今天是 2026年12月20日，星期日。", prompt)
+        self.assertIn("20261220-主标题", prompt)
+        self.assertIn("POST {raw}", prompt)
 
 
 if __name__ == "__main__":
