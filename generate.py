@@ -17,6 +17,7 @@ import html
 import json
 import logging
 import shutil
+import subprocess
 import sys
 from datetime import datetime, timezone, timedelta, date
 from pathlib import Path
@@ -792,6 +793,26 @@ body {
 """
 
 
+# ── 调度判断 ──────────────────────────────────────────────────────────────────
+
+def is_due(podcast: Podcast, now: datetime) -> bool:
+    """今天的发布时间是否已到。GitHub cron 经常延迟或丢失，所以过点后仍可补跑。"""
+    if podcast.frequency == "weekly" and podcast.publish_day != now.weekday():
+        return False
+    return now.hour >= podcast.publish_hour
+
+
+def has_pending_episode(podcast_id: str, ep_date: date) -> bool:
+    """节目是否已在某个 origin/episode/* 分支上（PR 未合并时 main 上看不到）。"""
+    def git(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True)
+
+    refs = git("for-each-ref", "--format=%(refname)", "refs/remotes/origin/episode/")
+    refs.check_returncode()
+    path = f"docs/{podcast_id}/episodes/{ep_date}/episode.json"
+    return any(git("cat-file", "-e", f"{ref}:{path}").returncode == 0 for ref in refs.stdout.split())
+
+
 # ── docs/ 站点文件 ────────────────────────────────────────────────────────────
 
 def _build_episode_index(docs_dir: Path) -> list[dict]:
@@ -871,16 +892,14 @@ def write_site_files(podcasts: list[Podcast]) -> None:
         # 每期的 episode.json / posts.md / script.md / shownotes.md
         ep_root = STATIC_DIR / podcast.id / "episodes"
         if ep_root.exists():
-            for src_file in ep_root.glob("*/*.md"):
-                rel = src_file.relative_to(STATIC_DIR / podcast.id)
-                dst = docs_dir / rel
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src_file, dst)
-            for src_file in ep_root.glob("*/episode.json"):
-                rel = src_file.relative_to(STATIC_DIR / podcast.id)
-                dst = docs_dir / rel
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src_file, dst)
+            for ep_json in ep_root.glob("*/episode.json"):
+                # 只发布成功的节目；失败的素材由 workflow 存为 artifact
+                if json.loads(ep_json.read_text(encoding="utf-8")).get("status") != "done":
+                    continue
+                dst_dir = docs_dir / "episodes" / ep_json.parent.name
+                dst_dir.mkdir(parents=True, exist_ok=True)
+                for src_file in [ep_json, *ep_json.parent.glob("*.md")]:
+                    shutil.copy2(src_file, dst_dir / src_file.name)
         # 节目索引 index.json
         episodes_index = _build_episode_index(docs_dir)
         idx_path = docs_dir / "episodes" / "index.json"
@@ -944,8 +963,6 @@ async def main(force: bool = False, podcast_id: Optional[str] = None, max_posts:
             sys.exit(1)
 
     now_shanghai = datetime.now(SHANGHAI_TZ)
-    current_hour = now_shanghai.hour
-    current_weekday = now_shanghai.weekday()
     logger.info(f"当前时间: {now_shanghai.strftime('%Y-%m-%d %H:%M')} (Asia/Shanghai)")
 
     # Bootstrap 所有播客
@@ -954,23 +971,19 @@ async def main(force: bool = False, podcast_id: Optional[str] = None, max_posts:
         await asyncio.to_thread(bootstrap_podcast, podcast)
 
     # 生成节目
+    failed: list[str] = []
     for podcast in all_podcasts:
-        if not force and podcast.publish_hour != current_hour:
-            logger.info(
-                f"[{podcast.name}] 跳过：publish_hour={podcast.publish_hour}，"
-                f"当前={current_hour}"
-            )
+        if not force and not is_due(podcast, now_shanghai):
+            logger.info(f"[{podcast.name}] 跳过：未到发布时间")
             continue
 
-        if not force and podcast.frequency == "weekly" and podcast.publish_day != current_weekday:
-            logger.info(
-                f"[{podcast.name}] 跳过：publish_day={podcast.publish_day}，"
-                f"当前={current_weekday}"
-            )
+        if not force and has_pending_episode(podcast.id, now_shanghai.date()):
+            logger.info(f"[{podcast.name}] 跳过：今日节目已生成，等待 PR 合并")
             continue
 
         logger.info(f"[{podcast.name}] 开始生成节目...")
-        await generate_episode(podcast.id, max_posts=max_posts, frequency=podcast.frequency, extra_prompt=podcast.extra_prompt)
+        if not await generate_episode(podcast.id, max_posts=max_posts, frequency=podcast.frequency, extra_prompt=podcast.extra_prompt):
+            failed.append(podcast.name)
 
         # 注入 audio_url 到 episode.json
         today = datetime.now(SHANGHAI_TZ).date()
@@ -978,6 +991,10 @@ async def main(force: bool = False, podcast_id: Optional[str] = None, max_posts:
 
     # 复制文件到 docs/ 供 GitHub Pages 托管
     await asyncio.to_thread(write_site_files, all_podcasts)
+
+    if failed:
+        logger.error(f"生成失败: {', '.join(failed)}")
+        sys.exit(1)
 
     logger.info("全部完成")
 
@@ -995,10 +1012,13 @@ async def main_regenerate(podcast_id: str, ep_date: date) -> None:
     await asyncio.to_thread(bootstrap_podcast, podcast)
 
     logger.info(f"[{podcast.name}] 开始重新生成 {ep_date} 的节目...")
-    await regenerate_episode(podcast.id, ep_date, extra_prompt=podcast.extra_prompt)
+    succeeded = await regenerate_episode(podcast.id, ep_date, extra_prompt=podcast.extra_prompt)
 
     await asyncio.to_thread(inject_episode_urls, podcast, ep_date)
     await asyncio.to_thread(write_site_files, [podcast])
+
+    if not succeeded:
+        sys.exit(1)
 
     logger.info("重新生成完成")
 

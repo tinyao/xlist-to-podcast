@@ -21,6 +21,8 @@ logger = logging.getLogger(__name__)
 
 _OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 _OPENROUTER_MODEL = "deepseek/deepseek-v4-pro"
+# 推理 token 也计入上限：实测单次推理可超过 16K，上限太小会在写正文前就被截断
+_OPENROUTER_MAX_TOKENS = 65536
 
 _CLAUDE_CLI_TIMEOUT = 1200
 
@@ -290,11 +292,15 @@ def _generate_via_openrouter(prompt: str) -> str:
         messages=[
             {"role": "user", "content": prompt},
         ],
-        max_tokens=16384,
+        max_tokens=_OPENROUTER_MAX_TOKENS,
         temperature=0.7,
     )
 
-    return response.choices[0].message.content or ""
+    choice = response.choices[0]
+    logger.info("OpenRouter finish_reason=%s usage=%s", choice.finish_reason, response.usage)
+    if choice.finish_reason == "length":
+        raise RuntimeError(f"LLM 输出被截断：达到 max_tokens={_OPENROUTER_MAX_TOKENS}（含推理 token）")
+    return choice.message.content or ""
 
 
 def generate_content(
