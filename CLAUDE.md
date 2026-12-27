@@ -7,11 +7,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```bash
 pip install -r requirements.txt           # install deps
 python -m generate                         # run pipeline (generates once publish_hour has passed; skips external podcasts)
-python -m generate --force                 # ignore publish_hour, force generate
+python -m generate --force                 # ignore publish_hour, force generate (still skips external unless --podcast)
 python -m generate --podcast <ID>          # only process one podcast (including external, for manual runs)
 python -m generate --force --podcast <ID>  # combine flags
-python -m generate --rebuild-feed          # rebuild feed.xml / index.json / index.html from docs/ only
-python -m generate --rebuild-feed --podcast <ID>
+SITE_URL=https://podcast.example.com python -m generate --rebuild-feed          # rebuild feed.xml / index.json / index.html from docs/ only
+SITE_URL=https://podcast.example.com python -m generate --rebuild-feed --podcast <ID>
 python -m unittest discover -s tests       # run tests
 python -m generate --test-feishu           # test Feishu notification with latest episode
 python -m generate --test-feishu --podcast <ID>

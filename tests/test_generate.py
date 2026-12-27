@@ -264,6 +264,21 @@ class RebuildFeedTest(unittest.TestCase):
             self.assertTrue((docs / "index.html").exists())
             blocked.assert_not_called()
 
+    def test_rebuild_rejects_done_episode_without_audio_url(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            yaml_path = root / "podcasts.yaml"
+            _write_yaml(yaml_path, [_yaml_entry("p", name="P")])
+            ep_dir = root / "docs" / "p" / "episodes" / "2026-12-01"
+            ep_dir.mkdir(parents=True)
+            payload = _episode_payload("p", date(2026, 12, 1))
+            payload["audio_url"] = ""
+            (ep_dir / "episode.json").write_text(json.dumps(payload), encoding="utf-8")
 
-if __name__ == "__main__":
-    unittest.main()
+            with mock.patch.multiple(generate, REPO_ROOT=root, YAML_PATH=yaml_path), \
+                    mock.patch.object(generate.settings, "site_url", "https://x.test"), \
+                    mock.patch.object(generate.settings, "oss_cdn_url", ""):
+                with self.assertRaises(SystemExit) as raised:
+                    generate.rebuild_feed()
+            self.assertEqual(raised.exception.code, 1)
+            self.assertFalse((root / "docs/p/feed.xml").exists())

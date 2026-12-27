@@ -45,7 +45,7 @@ podcasts:
 `external: true` 的播客不会被定时任务 `python -m generate` 生成，也不会记为失败。需要手动补跑时使用 `python -m generate --podcast <ID>`。外部流程写入 `docs/<id>/episodes/` 后，用下面的命令重建 feed：
 
 ```bash
-python -m generate --rebuild-feed --podcast <ID>
+SITE_URL=https://podcast.example.com python -m generate --rebuild-feed --podcast <ID>
 ```
 
 ### 3. 配置 GitHub
@@ -79,7 +79,7 @@ python -m generate --rebuild-feed --podcast <ID>
 pip install -r requirements.txt
 python -m generate --force --podcast <ID>             # 生成一期
 python -m generate --force --podcast <ID> --max-posts 5  # 限制推文数，省 token
-python -m generate --rebuild-feed --podcast <ID>      # 仅从 docs/ 重建 feed 与索引
+SITE_URL=https://podcast.example.com python -m generate --rebuild-feed --podcast <ID>  # 仅从 docs/ 重建 feed 与索引
 python -m generate --test-feishu --podcast <ID>            # 测试飞书通知（不生成节目）
 ```
 

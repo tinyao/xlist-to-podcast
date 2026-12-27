@@ -10,7 +10,7 @@ on:
         type: boolean
         default: false
       podcast_id:
-        description: '只处理指定播客 ID（留空处理全部）'
+        description: '只处理指定播客 ID（留空处理全部非 external 播客）'
         type: string
         default: ''
       max_posts:

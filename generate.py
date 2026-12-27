@@ -1003,6 +1003,16 @@ def _rebuild_cover_url(podcast: Podcast, docs_dir: Path) -> str:
     return ""
 
 
+def _stored_audio_url(data: dict, episode: Episode) -> str:
+    """优先使用 episode.json 里已写入的 audio_url，避免无 OSS 凭证时回落到 localhost。"""
+    stored = (data.get("audio_url") or "").strip()
+    if stored:
+        return stored
+    if episode.audio_path and settings.oss_cdn_url:
+        return f"{settings.oss_cdn_url.rstrip('/')}/{episode.audio_path}"
+    return ""
+
+
 def _load_docs_episodes(podcast_id: str) -> list[_FeedEpisode]:
     ep_root = REPO_ROOT / "docs" / podcast_id / "episodes"
     if not ep_root.exists():
@@ -1012,8 +1022,7 @@ def _load_docs_episodes(podcast_id: str) -> list[_FeedEpisode]:
         try:
             data = json.loads(ep_file.read_text(encoding="utf-8"))
             episode = Episode.model_validate(data)
-            audio_url = data.get("audio_url") or episode.audio_url
-            episodes.append(_FeedEpisode(episode, audio_url))
+            episodes.append(_FeedEpisode(episode, _stored_audio_url(data, episode)))
         except Exception as e:
             logger.warning(f"Failed to parse episode: {ep_file} - {e}")
     episodes.sort(key=lambda e: e.date, reverse=True)
@@ -1041,6 +1050,12 @@ def rebuild_feed(podcast_id: Optional[str] = None) -> None:
 
         episodes = _load_docs_episodes(podcast.id)
         done_episodes = [e for e in episodes if e.status == "done"]
+        missing_audio = [str(e.date) for e in done_episodes if not e.audio_url]
+        if missing_audio:
+            logger.error(
+                f"[{podcast.name}] 已完成节目缺少 audio_url，无法重建 feed: {', '.join(missing_audio)}"
+            )
+            sys.exit(1)
         xml_bytes = build_feed(feed_podcast, done_episodes[:30])
         (docs_dir / "feed.xml").write_bytes(xml_bytes)
         logger.info(f"[{podcast.name}] feed.xml ← docs/{podcast.id}/episodes ({min(len(done_episodes), 30)} 期)")
