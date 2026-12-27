@@ -43,17 +43,18 @@ def _episode_dir(podcast_id: str, ep_date: date) -> Path:
     return d
 
 
-async def generate_episode(podcast_id: str, max_posts: Optional[int] = None, frequency: str = "daily", extra_prompt: str = "") -> None:
+async def generate_episode(podcast_id: str, max_posts: Optional[int] = None, frequency: str = "daily", extra_prompt: str = "") -> bool:
+    """生成今日节目。返回 False 表示生成失败。"""
     podcast = await get_podcast(podcast_id)
     if not podcast or not podcast.is_active:
-        return
+        return True
 
     today = datetime.now(SHANGHAI_TZ).date()
 
     existing = await get_episode(podcast_id, today)
     if existing and existing.status in ("done", "processing"):
         logger.info(f"[{podcast.name}] 今日节目已存在，跳过")
-        return
+        return True
 
     episode = Episode(podcast_id=podcast_id, date=today, status="processing")
     await save_episode(episode)
@@ -65,6 +66,7 @@ async def generate_episode(podcast_id: str, max_posts: Optional[int] = None, fre
         episode.status = "failed"
         episode.error_msg = str(e)
         await save_episode(episode)
+    return episode.status == "done"
 
 
 async def _run_pipeline(podcast: Podcast, episode: Episode, today: date, max_posts: Optional[int] = None, frequency: str = "daily", extra_prompt: str = "") -> None:
@@ -154,12 +156,12 @@ async def _finalize_episode(podcast: Podcast, episode: Episode, ep_date: date, t
     logger.info(f"[{podcast.name}] 生成完成：{title}")
 
 
-async def regenerate_episode(podcast_id: str, ep_date: date, extra_prompt: str = "") -> None:
-    """复用已有 posts.md 重新生成某一期：跳过推文抓取，重跑 LLM + TTS + feed + 通知。"""
+async def regenerate_episode(podcast_id: str, ep_date: date, extra_prompt: str = "") -> bool:
+    """复用已有 posts.md 重新生成某一期：跳过推文抓取，重跑 LLM + TTS + feed + 通知。返回 False 表示失败。"""
     podcast = await get_podcast(podcast_id)
     if not podcast or not podcast.is_active:
         logger.error(f"未找到或未启用的播客: {podcast_id}")
-        return
+        return False
 
     ep_dir = _episode_dir(podcast.id, ep_date)
     posts_path = ep_dir / "posts.md"
@@ -203,3 +205,4 @@ async def regenerate_episode(podcast_id: str, ep_date: date, extra_prompt: str =
         episode.status = "failed"
         episode.error_msg = str(e)
         await save_episode(episode)
+    return episode.status == "done"

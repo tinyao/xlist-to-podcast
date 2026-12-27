@@ -2,7 +2,7 @@ name: Generate Episodes
 
 on:
   schedule:
-    - cron: '0 * * * *'  # 每小时整点
+    - cron: '17 * * * *'  # 每小时一次，避开整点高峰（整点任务更容易被延迟或丢弃）
   workflow_dispatch:
     inputs:
       force:
@@ -53,6 +53,10 @@ jobs:
       - name: Install Claude CLI
         run: npm install -g @anthropic-ai/claude-code
 
+      # 已生成但 PR 未合并的节目只存在于这些分支上，generate.py 据此避免重复生成
+      - name: Fetch episode branches
+        run: git fetch --depth=1 origin '+refs/heads/episode/*:refs/remotes/origin/episode/*'
+
       - name: Run generate
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -81,7 +85,17 @@ jobs:
           fi
           python -m generate $ARGS
 
+      - name: Keep material from failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failed-episode-${{ github.run_id }}
+          path: data/static/*/episodes/*/*.md
+          if-no-files-found: ignore
+
+      # 某个播客失败时，仍发布同一次运行中成功的节目；job 依然标记为失败
       - name: Commit and publish changes
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

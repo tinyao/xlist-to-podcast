@@ -6,10 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 pip install -r requirements.txt           # install deps
-python -m generate                         # run pipeline (respects publish_hour)
+python -m generate                         # run pipeline (generates once publish_hour has passed)
 python -m generate --force                 # ignore publish_hour, force generate
 python -m generate --podcast <ID>          # only process one podcast
 python -m generate --force --podcast <ID>  # combine flags
+python -m unittest discover -s tests       # run tests
 python -m generate --test-feishu           # test Feishu notification with latest episode
 python -m generate --test-feishu --podcast <ID>
 python -m generate --regenerate-date YYYY-MM-DD --podcast <ID>  # reuse existing posts.md, redo LLM+TTS+feed
@@ -55,7 +56,7 @@ podcasts.yaml → generate.py (GitHub Actions) → OSS (audio) + docs/ (feed.xml
 ### generate.py flow
 1. Load podcast configs from `podcasts.yaml`
 2. Bootstrap each podcast: write local `podcast.json`, sync cover, restore episodes from `docs/`
-3. Check Asia/Shanghai current hour vs `publish_hour` (skip with `--force`)
+3. Generate if Asia/Shanghai time is at or past `publish_hour` and today's episode is neither on main nor on an `origin/episode/*` branch (skip checks with `--force`)
 4. Call `generate_episode()` from `pipeline.py`
 5. Send Feishu notification if `feishu_webhook` is configured (after feed.xml is written)
 6. Copy feed.xml, cover, episode.json, md files to `docs/{id}/` for GitHub Pages (when `SITE_URL` is set)
@@ -86,4 +87,5 @@ docs/
 - **Blocking calls** in the pipeline use `asyncio.to_thread()`.
 - **Episode URLs** — `audio_url` is injected into `episode.json` at generation time since Pydantic `@property` fields don't serialize.
 - **Feishu notification** — Optional per-podcast webhook. Sends interactive card after episode is fully generated. Failure only logs warning, never blocks pipeline. `--test-feishu` flag tests with existing episodes.
+- **Failures** — A failed episode is never copied to `docs/`; the run exits non-zero and CI keeps its `.md` files as an artifact. Later hourly runs the same day retry.
 - **CI publish strategy** — New episodes (detected by `episode.json` in diff) create a PR for review; other changes (feed.xml, cover, index updates) push directly to main.
