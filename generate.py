@@ -2,11 +2,13 @@
 GitHub Actions 入口：从 podcasts.yaml 加载配置，生成播客节目并上传到 OSS。
 
 用法：
-  python -m generate                    # 正常运行，按 publish_hour 过滤
+  python -m generate                    # 正常运行，按 publish_hour 过滤；跳过 external 播客
   python -m generate --force            # 忽略小时检查，强制生成
-  python -m generate --podcast ID       # 只处理指定播客
+  python -m generate --podcast ID       # 只处理指定播客（含 external，便于手动补跑）
   python -m generate --force --podcast ID
   python -m generate --regenerate-date YYYY-MM-DD --podcast ID  # 复用已有 posts.md 重新生成某一期
+  python -m generate --rebuild-feed             # 仅从 docs/ 重建 feed.xml / index.json / index.html
+  python -m generate --rebuild-feed --podcast ID
   python -m generate --test-feishu              # 用最新 episode 测试飞书通知
   python -m generate --test-feishu --podcast ID # 测试指定播客的飞书通知
 """
@@ -31,6 +33,7 @@ from app.storage import (
 )
 from app.services.oss import upload_file_sync, is_enabled as oss_enabled
 from app.services.feishu import send_feishu_notification
+from app.services.feed import build_feed
 from app.config import settings
 from app.pipeline import generate_episode, regenerate_episode
 
@@ -76,6 +79,7 @@ def load_podcasts_from_yaml() -> list[Podcast]:
             subscribe_url=entry.get("subscribe_url", ""),
             subscribe_links=entry.get("subscribe_links", {}),
             is_active=True,
+            external=bool(entry.get("external", False)),
         ))
     return podcasts
 
@@ -915,6 +919,147 @@ def write_site_files(podcasts: list[Podcast]) -> None:
         logger.info(f"[{podcast.name}] index.html → docs/{podcast.id}/index.html")
 
 
+# ── 仅从 docs/ 重建 feed / 索引 ───────────────────────────────────────────────
+
+class _FeedEpisode:
+    """把 docs/episode.json 适配成 build_feed 所需对象，优先使用已写入的 audio_url。"""
+
+    def __init__(self, episode: Episode, audio_url: str):
+        self._episode = episode
+        self.audio_url = audio_url
+
+    def __getattr__(self, name: str):
+        return getattr(self._episode, name)
+
+
+class _FeedPodcast:
+    """覆盖 cover_url，避免无 OSS 凭证时把 localhost 写进 feed。"""
+
+    def __init__(self, podcast: Podcast, cover_url: str):
+        self._podcast = podcast
+        self.cover_url = cover_url
+
+    def __getattr__(self, name: str):
+        return getattr(self._podcast, name)
+
+
+def _cover_filename(podcast_id: str) -> Optional[str]:
+    yaml_data = yaml.safe_load(YAML_PATH.read_text(encoding="utf-8"))
+    for entry in yaml_data.get("podcasts") or []:
+        if entry["id"] == podcast_id:
+            return entry.get("cover_file")
+    return None
+
+
+def _read_local_cover_bytes(podcast_id: str) -> Optional[bytes]:
+    cover_filename = _cover_filename(podcast_id)
+    candidates = []
+    if cover_filename:
+        candidates.append(REPO_ROOT / "covers" / cover_filename)
+    candidates.append(REPO_ROOT / "docs" / podcast_id / "cover.jpg")
+    for path in candidates:
+        if path.exists():
+            return path.read_bytes()
+    return None
+
+
+def _cover_url_from_existing_feed(docs_dir: Path) -> str:
+    feed_path = docs_dir / "feed.xml"
+    if not feed_path.exists():
+        return ""
+    try:
+        import xml.etree.ElementTree as ET
+        root = ET.parse(feed_path).getroot()
+        url = root.findtext("./channel/image/url") or ""
+        itunes_image = root.find("./channel/{http://www.itunes.com/dtds/podcast-1.0.dtd}image")
+        if not url and itunes_image is not None:
+            url = itunes_image.get("href") or ""
+        return url
+    except Exception:
+        return ""
+
+
+def _rebuild_cover_url(podcast: Podcast, docs_dir: Path) -> str:
+    cover_bytes = _read_local_cover_bytes(podcast.id)
+    if cover_bytes:
+        podcast.cover_hash = hashlib.md5(cover_bytes).hexdigest()[:8]
+        docs_cover = docs_dir / "cover.jpg"
+        docs_cover.parent.mkdir(parents=True, exist_ok=True)
+        if not docs_cover.exists():
+            docs_cover.write_bytes(cover_bytes)
+
+    if oss_enabled() and podcast.cover_path:
+        return podcast.cover_url
+
+    existing = _cover_url_from_existing_feed(docs_dir)
+    if existing:
+        return existing
+
+    if settings.site_url:
+        url = f"{settings.site_url.rstrip('/')}/{podcast.id}/cover.jpg"
+        if podcast.cover_hash:
+            url += f"?v={podcast.cover_hash}"
+        return url
+    return ""
+
+
+def _load_docs_episodes(podcast_id: str) -> list[_FeedEpisode]:
+    ep_root = REPO_ROOT / "docs" / podcast_id / "episodes"
+    if not ep_root.exists():
+        return []
+    episodes: list[_FeedEpisode] = []
+    for ep_file in ep_root.glob("*/episode.json"):
+        try:
+            data = json.loads(ep_file.read_text(encoding="utf-8"))
+            episode = Episode.model_validate(data)
+            audio_url = data.get("audio_url") or episode.audio_url
+            episodes.append(_FeedEpisode(episode, audio_url))
+        except Exception as e:
+            logger.warning(f"Failed to parse episode: {ep_file} - {e}")
+    episodes.sort(key=lambda e: e.date, reverse=True)
+    return episodes
+
+
+def rebuild_feed(podcast_id: Optional[str] = None) -> None:
+    """从 docs/ 与 podcasts.yaml 重建 feed.xml、episodes/index.json、index.html。不调用外部 API。"""
+    if not settings.site_url:
+        logger.error("重建 feed 需要设置 SITE_URL")
+        sys.exit(1)
+
+    all_podcasts = load_podcasts_from_yaml()
+    if podcast_id:
+        all_podcasts = [p for p in all_podcasts if p.id == podcast_id]
+        if not all_podcasts:
+            logger.error(f"未找到播客 ID: {podcast_id}")
+            sys.exit(1)
+
+    for podcast in all_podcasts:
+        docs_dir = REPO_ROOT / "docs" / podcast.id
+        docs_dir.mkdir(parents=True, exist_ok=True)
+        cover_url = _rebuild_cover_url(podcast, docs_dir)
+        feed_podcast = _FeedPodcast(podcast, cover_url)
+
+        episodes = _load_docs_episodes(podcast.id)
+        done_episodes = [e for e in episodes if e.status == "done"]
+        xml_bytes = build_feed(feed_podcast, done_episodes[:30])
+        (docs_dir / "feed.xml").write_bytes(xml_bytes)
+        logger.info(f"[{podcast.name}] feed.xml ← docs/{podcast.id}/episodes ({min(len(done_episodes), 30)} 期)")
+
+        episodes_index = _build_episode_index(docs_dir)
+        idx_path = docs_dir / "episodes" / "index.json"
+        idx_path.parent.mkdir(parents=True, exist_ok=True)
+        idx_path.write_text(
+            json.dumps(episodes_index, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        logger.info(f"[{podcast.name}] episodes/index.json ({len(episodes_index)} 期)")
+
+        (docs_dir / "index.html").write_text(_build_index_html(podcast), encoding="utf-8")
+        logger.info(f"[{podcast.name}] index.html → docs/{podcast.id}/index.html")
+
+    logger.info("feed 重建完成")
+
+
 # ── 飞书测试 ──────────────────────────────────────────────────────────────────
 
 def test_feishu(podcast_id: Optional[str] = None) -> None:
@@ -961,6 +1106,17 @@ async def main(force: bool = False, podcast_id: Optional[str] = None, max_posts:
         if not all_podcasts:
             logger.error(f"未找到播客 ID: {podcast_id}")
             sys.exit(1)
+    else:
+        managed = []
+        for podcast in all_podcasts:
+            if podcast.external:
+                logger.info(f"[{podcast.name}] 跳过：由外部流程管理（external: true）")
+                continue
+            managed.append(podcast)
+        all_podcasts = managed
+        if not all_podcasts:
+            logger.info("没有需要在本流程中生成的播客")
+            return
 
     now_shanghai = datetime.now(SHANGHAI_TZ)
     logger.info(f"当前时间: {now_shanghai.strftime('%Y-%m-%d %H:%M')} (Asia/Shanghai)")
@@ -1031,10 +1187,14 @@ if __name__ == "__main__":
     parser.add_argument("--test-feishu", action="store_true", help="用最新已有 episode 测试飞书通知")
     parser.add_argument("--regenerate-date", type=str, default=None,
                         help="重新生成指定日期的 episode（YYYY-MM-DD），跳过推文抓取，必须配合 --podcast 使用")
+    parser.add_argument("--rebuild-feed", action="store_true",
+                        help="仅从 docs/ 重建 feed.xml、episodes/index.json 和 index.html，不调用外部 API")
     args = parser.parse_args()
 
     if args.test_feishu:
         test_feishu(podcast_id=args.podcast)
+    elif args.rebuild_feed:
+        rebuild_feed(podcast_id=args.podcast)
     elif args.regenerate_date:
         if not args.podcast:
             logger.error("--regenerate-date 必须配合 --podcast 使用")

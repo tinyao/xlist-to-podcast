@@ -83,6 +83,7 @@ jobs:
           if [ -n "${{ inputs.regenerate_date }}" ]; then
             ARGS="$ARGS --regenerate-date ${{ inputs.regenerate_date }}"
           fi
+          # podcasts.yaml 中 external: true 的播客会被默认跳过；指定 podcast_id 时仍可手动生成
           python -m generate $ARGS
 
       - name: Keep material from failed run
