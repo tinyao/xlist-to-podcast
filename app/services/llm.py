@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, List, Optional
@@ -13,6 +14,7 @@ from typing import TYPE_CHECKING, List, Optional
 from openai import OpenAI
 
 from app.config import settings
+from app.services.links import HEADING as LINKS_HEADING
 from app.services.twitter import FetchResult
 
 if TYPE_CHECKING:
@@ -26,6 +28,14 @@ _OPENROUTER_MODEL = "deepseek/deepseek-v4-pro"
 _OPENROUTER_MAX_TOKENS = 65536
 
 _CLAUDE_CLI_TIMEOUT = 1200
+
+_PLAN_PROMPT_FILE = "prompts/plan-v1.md"
+_PLAN_VOTES = 3  # 同一天的素材，单独排一次选题会有随机性，独立排三次取共识
+_LISTENER_PROMPT_FILE = "prompts/listen-v1.md"
+_REVIEW_PROMPT_FILE = "prompts/review-v1.md"
+_FACTCHECK_PROMPT_FILE = "prompts/factcheck-v1.md"
+# 实测一轮后仍有听不懂、接不上的地方，两轮后稳定
+_EDIT_ROUNDS = 2
 
 # 正常文稿在 3000 字以上；远低于此说明模型没把正文写进 <script>
 _MIN_SCRIPT_CHARS = 500
@@ -90,6 +100,7 @@ def _build_prompt(
     extra_prompt: str,
     prompt_file: str,
     recent_episodes: Optional[List["Episode"]],
+    topic_votes: str = "",
 ) -> str:
     """Assemble the full prompt from template, tweets, recent context, and extra instructions."""
     if language == "zh":
@@ -108,6 +119,7 @@ def _build_prompt(
         count=tweets.count,
         tweets_text=tweets.text,
         time_window=time_window,
+        topic_votes=topic_votes,
     )
 
     # Only inject recent_context if the template has the placeholder
@@ -126,7 +138,7 @@ def _build_prompt(
     return prompt
 
 
-def _generate_via_claude_cli(prompt: str) -> str:
+def _generate_via_claude_cli(prompt: str, model: str = "opus") -> str:
     """Call Claude CLI via streaming JSON, draining stderr concurrently.
 
     capture_output=True buffers stdout/stderr until process exit; a chatty
@@ -148,7 +160,7 @@ def _generate_via_claude_cli(prompt: str) -> str:
         [
             claude_path,
             "-p",
-            "--model", "opus",
+            "--model", model,
             "--max-turns", "1",
             "--output-format", "stream-json",
             "--verbose",
@@ -193,6 +205,7 @@ def _generate_via_claude_cli(prompt: str) -> str:
     watchdog.start()
 
     final_text = ""
+    error_text = ""
     last_event_type = ""
     last_event_at = 0.0
     assistant_chunks: list[str] = []
@@ -233,7 +246,10 @@ def _generate_via_claude_cli(prompt: str) -> str:
                     )
                     last_progress_log = now
             elif ev_type == "result":
-                final_text = event.get("result", "") or final_text
+                if event.get("is_error"):
+                    error_text = event.get("result") or event.get("subtype") or "unknown error"
+                else:
+                    final_text = event.get("result", "") or final_text
                 logger.info(
                     "[claude-cli] result event at %.0fs (assistant events=%d, accumulated=%d chars, result=%d chars)",
                     elapsed, event_counts.get("assistant", 0),
@@ -245,6 +261,10 @@ def _generate_via_claude_cli(prompt: str) -> str:
         stdin_thread.join(timeout=5)
     finally:
         watchdog.cancel()
+
+    # 额度用尽、API 报错时，CLI 会把报错文字放进 result 和 assistant 消息，不能当成正文
+    if error_text:
+        raise RuntimeError(f"Claude CLI returned an error: {error_text[:500]}")
 
     accumulated = "".join(assistant_chunks)
 
@@ -315,6 +335,165 @@ def _generate_via_openrouter(prompt: str) -> str:
     return choice.message.content or ""
 
 
+def _generate(prompt: str) -> str:
+    if settings.llm_backend == "claude-cli":
+        return _generate_via_claude_cli(prompt)
+    return _generate_via_openrouter(prompt)
+
+
+_MAX_MAIN_ITEMS = 4
+_MAX_QUICK_ITEMS = 4
+_MAX_DEEP_CHARS = 1500
+_LONG_ITEM_CHARS = 500  # 不到这个长度的要闻，长短差一点没关系
+
+# 词 → 全稿最多出现几次
+_CLICHES = {
+    "如果你": 2, "值得": 1, "信号": 1, "有意思的是": 0, "值得注意": 0, "这意味着": 1, "本质上": 0, "背后": 2,
+    "范式": 0, "护城河": 0, "拐点": 0, "赋能": 0, "底层逻辑": 0, "重新定义": 0, "放在一起看": 0, "说真的": 0,
+    "坦白说": 0, "引发热议": 0, "——": 0,
+}
+
+
+def _format_problems(script: str) -> list[str]:
+    """程序能数出来的问题：标题句格式和套话次数。"""
+    return _headline_problems(script) + [
+        f"「{word}」→ 全稿出现 {script.count(word)} 次，最多 {limit} 次，改写多出来的。"
+        for word, limit in _CLICHES.items() if script.count(word) > limit
+    ]
+
+
+def _split_items(script: str) -> tuple[list[str], str, list[str]]:
+    """把朗读稿拆成（要闻, 深聊, 快讯）。第一段开场和最后一段收尾不算。"""
+    main, deep, quick = [], "", []
+    in_quick = False
+    for item in [s.strip() for s in re.split(r"(?m)^---$", script)][1:-1]:
+        in_quick = in_quick or bool(re.match(r"下面是.{1,2}条快讯", item))
+        if in_quick:
+            quick.append(item)
+        elif item.startswith("今天的深聊"):
+            deep = item
+        else:
+            main.append(item)
+    return main, deep, quick
+
+
+def _structure_problems(script: str) -> list[str]:
+    """条数和篇幅。只写要求模型常常数不准，所以由程序数好，交给编辑改。"""
+    main, deep, quick = _split_items(script)
+    name = lambda item: item.split("\n")[0][:30]
+    problems = []
+    if len(main) > _MAX_MAIN_ITEMS:
+        problems.append(f"要闻有 {len(main)} 条，最多 {_MAX_MAIN_ITEMS} 条。把最不重要的压成一两句放进快讯，或者删掉。")
+    if len(quick) > _MAX_QUICK_ITEMS:
+        problems.append(f"快讯有 {len(quick)} 条，最多 {_MAX_QUICK_ITEMS} 条，删掉最不重要的。")
+    if len(deep) > _MAX_DEEP_CHARS:
+        problems.append(f"深聊有 {len(deep)} 字，最多 {_MAX_DEEP_CHARS} 字，删掉和开头那个问题关系最远的段落。")
+    if not deep and main and len(max(main, key=len)) > 1000:
+        problems.append(f"「{name(max(main, key=len))}」已经是深聊的篇幅，第一句要改成“今天的深聊，讲……”，让听众知道进入深聊了。")
+    for before, item in zip(main, main[1:]):
+        if len(item) > max(_LONG_ITEM_CHARS, len(before)):
+            problems.append(f"「{name(item)}」{len(item)} 字，比排在它前面的「{name(before)}」（{len(before)} 字）还长。压短它，或者说明它更重要、调到前面。")
+    return problems
+
+
+def _headline_problems(script: str) -> list[str]:
+    """要闻标题句的格式问题：过长、是问句、或没有单独成段。"""
+    problems = []
+    for item in re.split(r"(?m)^---$", script)[1:]:
+        item = item.strip()
+        if item.startswith("今天的深聊"):
+            continue
+        if re.match(r"下面是.{1,2}条快讯", item):
+            break
+        head = item.split("\n")[0]
+        units = len(re.findall(r"[\u4e00-\u9fff]|[A-Za-z0-9.\-]+", head))
+        if units > 24 or not head.endswith("。") or "\n\n" not in item:
+            problems.append(f"「{head[:60]}」→ 标题句不合格式：要单独一段，是 20 字以内的陈述句，以句号结尾。")
+    return problems
+
+
+def _vote_topics(tweets: FetchResult, podcast_name: str, recent_episodes: Optional[List["Episode"]]) -> str:
+    """三位编辑只看推文、各自独立排选题。不给看链接原文，免得偏向素材多的话题。"""
+    prompt = _load_prompt_template(_PLAN_PROMPT_FILE, "zh").format(
+        podcast_name=podcast_name, count=tweets.count, tweets_text=tweets.text.split(LINKS_HEADING)[0],
+        recent_context=_build_recent_context(recent_episodes or []),
+    )
+    with ThreadPoolExecutor(_PLAN_VOTES) as ex:
+        votes = list(ex.map(_generate, [prompt] * _PLAN_VOTES))
+    return "\n\n".join(f"编辑{'甲乙丙丁'[i]}：\n{vote.strip()}" for i, vote in enumerate(votes))
+
+
+def _draft(
+    tweets: FetchResult, podcast_name: str, language: str, today: date, frequency: str,
+    extra_prompt: str, prompt_file: str, recent_episodes: Optional[List["Episode"]],
+) -> str:
+    """选题并写出初稿。模板里有 {topic_votes} 时，先请三位编辑独立选题。"""
+    votes = ""
+    if "{topic_votes}" in _load_prompt_template(prompt_file, language):
+        votes = _vote_topics(tweets, podcast_name, recent_episodes)
+        logger.info("选题投票：\n%s", votes)
+    return _generate(_build_prompt(
+        tweets, podcast_name, language, today, frequency, extra_prompt, prompt_file, recent_episodes, votes,
+    ))
+
+
+def _edit(draft: str, tweets: FetchResult, podcast_name: str, edit_prompt_file: str) -> str:
+    """第一轮解决内容和听感，第二轮只看听感，最后核查事实。"""
+    plan = _extract_tag(draft, "plan")
+    for i in range(_EDIT_ROUNDS):
+        draft = _edit_draft(draft, tweets, podcast_name, edit_prompt_file, plan, with_review=i == 0)
+    return _fact_check(draft, tweets, podcast_name)
+
+
+def _fact_check(draft: str, tweets: FetchResult, podcast_name: str) -> str:
+    """对照推文核查定稿。只逐句替换有问题的原文，其余文字不动，避免整篇重写又丢细节。"""
+    prompt = _load_prompt_template(_FACTCHECK_PROMPT_FILE, "zh").format(
+        podcast_name=podcast_name, count=tweets.count, tweets_text=tweets.text, draft=draft,
+        format_notes="\n".join(_format_problems(_extract_tag(draft, "script"))) or "无",
+    )
+    report = _generate(prompt)
+    fixes = re.findall(r"<why>(.*?)</why>\s*<old>(.*?)</old>\s*<new>(.*?)</new>", report, re.S)
+    if not fixes and report.strip().strip("。") != "无":
+        logger.warning("事实核查输出无法解析，保留原稿: %s", report[:200])
+    for why, old, new in fixes:
+        old, new = old.strip(), new.strip()
+        if old and draft.count(old) == 1:
+            draft = draft.replace(old, new)
+            logger.info("事实核查修正: %s | %s → %s", why.strip(), old, new)
+        else:
+            logger.warning("事实核查的原文无法唯一定位，未修正: %s | %s", why.strip(), old)
+    for problem in _format_problems(_extract_tag(draft, "script")):
+        logger.warning("定稿仍有格式问题: %s", problem)
+    return draft
+
+
+def _edit_draft(
+    draft: str, tweets: FetchResult, podcast_name: str, edit_prompt_file: str,
+    plan: str = "", with_review: bool = False,
+) -> str:
+    """
+    一轮编辑：先让一位看不到推文的“听众”审听，再由编辑对照推文修改。
+    with_review 时，另请一位看过推文的“主编”检查内容有没有讲全、讲透。
+    返回与初稿同格式的完整输出。
+    """
+    script = _extract_tag(draft, "script")
+    if not script:
+        raise ValueError("LLM 未返回有效的 <script> 内容")
+    notes = _generate(_load_prompt_template(_LISTENER_PROMPT_FILE, "zh").format(script=script))
+    counted = _format_problems(script) + _structure_problems(script)
+    notes = "\n".join(["听众：", notes.strip(), "", "程序统计：", *(counted or ["无"])])
+    if with_review:
+        review = _generate(_load_prompt_template(_REVIEW_PROMPT_FILE, "zh").format(
+            podcast_name=podcast_name, count=tweets.count, tweets_text=tweets.text, draft=script, plan=plan,
+        ))
+        notes += f"\n\n主编：\n{review.strip()}"
+    prompt = _load_prompt_template(edit_prompt_file, "zh").format(
+        podcast_name=podcast_name, count=tweets.count, tweets_text=tweets.text, draft=draft,
+        draft_chars=len(script), notes=notes, plan=plan,
+    )
+    return _generate(prompt)
+
+
 def generate_content(
     tweets: FetchResult,
     podcast_name: str,
@@ -324,20 +503,18 @@ def generate_content(
     extra_prompt: str = "",
     prompt_file: str = "",
     recent_episodes: Optional[List] = None,
+    edit_prompt_file: str = "",
 ) -> tuple[str, str, str]:
     """
-    生成 (script, shownotes, title)。
+    生成 (script, shownotes, title)。配置了 edit_prompt_file 时，选题先由三位编辑独立投票，初稿会再经过主编审稿、两轮“试听 + 编辑”和一次事实核查。
     支持 Claude CLI（默认）和 OpenRouter 两种后端，通过 LLM_BACKEND 环境变量切换。
     """
-    prompt = _build_prompt(
+    raw = _draft(
         tweets, podcast_name, language, today, frequency,
         extra_prompt, prompt_file, recent_episodes,
     )
-
-    if settings.llm_backend == "claude-cli":
-        raw = _generate_via_claude_cli(prompt)
-    else:
-        raw = _generate_via_openrouter(prompt)
+    if edit_prompt_file:
+        raw = _edit(raw, tweets, podcast_name, edit_prompt_file)
 
     script = _extract_tag(raw, "script")
     shownotes = _extract_tag(raw, "shownotes")

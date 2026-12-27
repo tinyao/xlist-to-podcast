@@ -15,6 +15,7 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
+from app.services.links import with_articles
 from app.services.llm import generate_content
 from app.services.twitter import FetchResult
 from app.storage import Episode
@@ -74,6 +75,8 @@ def main() -> None:
 
     # 2. 读取播客配置
     config = _load_podcast_config(args.podcast)
+    if config.get("edit_prompt_file"):  # 与 pipeline 一致
+        tweets = with_articles(tweets)
     podcast_name = config["name"]
     language = config.get("language", "zh")
     frequency = config.get("frequency", "daily")
@@ -126,6 +129,7 @@ def main() -> None:
         extra_prompt=extra_prompt,
         prompt_file=prompt_file,
         recent_episodes=recent_episodes,
+        edit_prompt_file=config.get("edit_prompt_file", ""),
     )
 
     # 4. 保存到 preview/ 子文件夹

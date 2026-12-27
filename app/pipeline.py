@@ -22,6 +22,7 @@ from app.storage import (
     get_podcast, get_episode, save_episode, list_episodes,
 )
 from app.services.twitter import fetch_list_tweets, FetchResult
+from app.services.links import with_articles
 from app.services.llm import generate_content
 from app.services.tts import text_to_speech
 from app.services.feed import build_feed
@@ -105,10 +106,13 @@ async def _finalize_episode(podcast: Podcast, episode: Episode, ep_date: date, t
 
     # 2. LLM 生成 script + shownotes + title
     logger.info(f"[{podcast.name}] 生成内容（{len(tweets)} 条推文）...")
+    # 只有多步撰稿的 prompt 说明了怎么用链接原文
+    material = await asyncio.to_thread(with_articles, tweets) if podcast.edit_prompt_file else tweets
     script, shownotes, title = await asyncio.to_thread(
-        generate_content, tweets, podcast.name, podcast.language, ep_date, frequency, extra_prompt,
+        generate_content, material, podcast.name, podcast.language, ep_date, frequency, extra_prompt,
         prompt_file=podcast.prompt_file,
         recent_episodes=recent_episodes,
+        edit_prompt_file=podcast.edit_prompt_file,
     )
 
     (ep_dir / "script.md").write_text(script, encoding="utf-8")

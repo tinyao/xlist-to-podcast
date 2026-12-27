@@ -59,6 +59,7 @@ class Podcast(BaseModel):
     frequency: str = "daily"   # "daily" or "weekly"
     publish_day: int = 0       # 0=Monday..6=Sunday, only used when frequency="weekly"
     prompt_file: str = ""      # path to prompt template file (relative to repo root, e.g. "prompts/tech-daily.md")
+    edit_prompt_file: str = "" # optional second pass: edit the draft with this prompt
     extra_prompt: str = ""     # appended to LLM prompt as additional instructions
     owner_name: str = ""
     owner_email: str = ""
