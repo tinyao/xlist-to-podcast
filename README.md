@@ -19,7 +19,7 @@ podcasts.yaml → GitHub Actions (hourly) → OSS (audio) + GitHub Pages (feed)
 
 ```bash
 cp .env.example .env
-# 填入 Twitter / OpenAI / OpenRouter / OSS 密钥
+# 填入 Twitter / OpenAI / OSS 密钥；撰稿默认使用本机已登录的 Claude CLI
 ```
 
 ### 2. 定义播客
@@ -49,7 +49,8 @@ podcasts:
 |---|---|
 | `TWITTER_BEARER_TOKEN` | X API v2 Bearer Token |
 | `OPENAI_API_KEY` | OpenAI API Key (TTS) |
-| `OPENROUTER_API_KEY` | OpenRouter API Key (LLM) |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Claude 订阅 token，用 `claude setup-token` 生成（默认 LLM） |
+| `OPENROUTER_API_KEY` | OpenRouter API Key（可选，仅 `LLM_BACKEND=openrouter` 时使用） |
 | `OSS_ACCESS_KEY_ID` | 阿里云 OSS Access Key |
 | `OSS_ACCESS_KEY_SECRET` | 阿里云 OSS Secret |
 | `OSS_ENDPOINT` | OSS Endpoint |
