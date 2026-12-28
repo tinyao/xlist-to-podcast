@@ -6,10 +6,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 pip install -r requirements.txt           # install deps
-python -m generate                         # run pipeline (generates once publish_hour has passed)
-python -m generate --force                 # ignore publish_hour, force generate
-python -m generate --podcast <ID>          # only process one podcast
+python -m generate                         # run pipeline (generates once publish_hour has passed; skips external podcasts)
+python -m generate --force                 # ignore publish_hour, force generate (still skips external unless --podcast)
+python -m generate --podcast <ID>          # only process one podcast (including external, for manual runs)
 python -m generate --force --podcast <ID>  # combine flags
+SITE_URL=https://podcast.example.com python -m generate --rebuild-feed          # rebuild feed.xml / index.json / index.html from docs/ only
+SITE_URL=https://podcast.example.com python -m generate --rebuild-feed --podcast <ID>
 python -m unittest discover -s tests       # run tests
 python -m generate --test-feishu           # test Feishu notification with latest episode
 python -m generate --test-feishu --podcast <ID>
@@ -60,11 +62,14 @@ podcasts.yaml → generate.py (GitHub Actions) → OSS (audio) + docs/ (feed.xml
 
 ### generate.py flow
 1. Load podcast configs from `podcasts.yaml`
-2. Bootstrap each podcast: write local `podcast.json`, sync cover, restore episodes from `docs/`
-3. Generate if Asia/Shanghai time is at or past `publish_hour` and today's episode is neither on main nor on an `origin/episode/*` branch (skip checks with `--force`)
-4. Call `generate_episode()` from `pipeline.py`
-5. Send Feishu notification if `feishu_webhook` is configured (after feed.xml is written)
-6. Copy feed.xml, cover, episode.json, md files to `docs/{id}/` for GitHub Pages (when `SITE_URL` is set)
+2. Skip podcasts with `external: true` unless `--podcast <ID>` targets one explicitly
+3. Bootstrap each remaining podcast: write local `podcast.json`, sync cover, restore episodes from `docs/`
+4. Generate if Asia/Shanghai time is at or past `publish_hour` and today's episode is neither on main nor on an `origin/episode/*` branch (skip checks with `--force`)
+5. Call `generate_episode()` from `pipeline.py`
+6. Send Feishu notification if `feishu_webhook` is configured (after feed.xml is written)
+7. Copy feed.xml, cover, episode.json, md files to `docs/{id}/` for GitHub Pages (when `SITE_URL` is set)
+
+`--rebuild-feed` skips generation entirely: it reads `docs/{id}/episodes/*/episode.json` plus `podcasts.yaml` and rewrites `feed.xml`, `episodes/index.json`, and `index.html`. It does not call X, LLM, TTS, or OSS.
 
 ### OSS file layout (audio + cover)
 ```
@@ -88,7 +93,8 @@ docs/
 
 ### Key design decisions
 - **No frontend / no server** — RSS feed is the product. GitHub Actions cron replaces APScheduler. Feed hosted on GitHub Pages, audio on OSS.
-- **Config as code** — `podcasts.yaml` in repo, not UI-created.
+- **Config as code** — `podcasts.yaml` in repo, not UI-created. `external: true` keeps metadata for feed generation while leaving episode creation to an external agent.
+- **Feed rebuild** — `--rebuild-feed` regenerates RSS and landing files from committed `docs/` artifacts so an external workflow can publish episodes without GitHub Actions generation.
 - **Blocking calls** in the pipeline use `asyncio.to_thread()`.
 - **Episode URLs** — `audio_url` is injected into `episode.json` at generation time since Pydantic `@property` fields don't serialize.
 - **Feishu notification** — Optional per-podcast webhook. Sends interactive card after episode is fully generated. Failure only logs warning, never blocks pipeline. `--test-feishu` flag tests with existing episodes.

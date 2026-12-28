@@ -29,6 +29,8 @@
 #                         spotify: "https://open.spotify.com/show/xxx"
 #                         apple: "https://podcasts.apple.com/podcast/xxx"
 #                         xiaoyuzhou: "https://www.xiaoyuzhoufm.com/podcast/xxx"
+#   external        — true 时默认 GitHub Actions / `python -m generate` 跳过生成，
+#                     元数据仍用于 feed 重建。`--podcast <id>` 可手动强制生成（可选，默认 false）
 #
 # 示例：
 #   podcasts:
@@ -63,6 +65,7 @@ podcasts:
     subscribe_links:
       spotify: "https://open.spotify.com/show/2XWstEer4GWhVg6GCGBOo2"
       xiaoyuzhou: "https://www.xiaoyuzhoufm.com/podcast/69a8f097f44c14356ad7f22e"
+    external: true
   - id: "panzi-weekly"
     name: "Panzi Weekly"
     description: "每周一喵，聊聊矿圈这周发生的大事。冷却技术、能源格局、AI转型、竞品动向。"

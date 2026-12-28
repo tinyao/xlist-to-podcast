@@ -10,7 +10,7 @@ on:
         type: boolean
         default: false
       podcast_id:
-        description: '只处理指定播客 ID（留空处理全部）'
+        description: '只处理指定播客 ID（留空处理全部非 external 播客）'
         type: string
         default: ''
       max_posts:
@@ -87,6 +87,7 @@ jobs:
           if [ -n "${{ inputs.regenerate_date }}" ]; then
             ARGS="$ARGS --regenerate-date ${{ inputs.regenerate_date }}"
           fi
+          # podcasts.yaml 中 external: true 的播客会被默认跳过；指定 podcast_id 时仍可手动生成
           python -m generate $ARGS
 
       - name: Keep material from failed run

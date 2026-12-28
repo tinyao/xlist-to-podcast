@@ -39,6 +39,13 @@ podcasts:
     cover_file: "cover.jpg" # covers/ 目录下的封面图
     feishu_webhook: "https://open.feishu.cn/open-apis/bot/v2/hook/xxx"  # 飞书通知（可选）
     subscribe_url: "https://open.spotify.com/show/xxx"                   # 订阅链接（可选）
+    external: false         # true：默认 CI 跳过生成，仍保留 feed 元数据
+```
+
+`external: true` 的播客不会被定时任务 `python -m generate` 生成，也不会记为失败。需要手动补跑时使用 `python -m generate --podcast <ID>`。外部流程写入 `docs/<id>/episodes/` 后，用下面的命令重建 feed：
+
+```bash
+SITE_URL=https://podcast.example.com python -m generate --rebuild-feed --podcast <ID>
 ```
 
 ### 3. 配置 GitHub
@@ -73,6 +80,7 @@ podcasts:
 pip install -r requirements.txt
 python -m generate --force --podcast <ID>             # 生成一期
 python -m generate --force --podcast <ID> --max-posts 5  # 限制推文数，省 token
+SITE_URL=https://podcast.example.com python -m generate --rebuild-feed --podcast <ID>  # 仅从 docs/ 重建 feed 与索引
 python -m generate --test-feishu --podcast <ID>            # 测试飞书通知（不生成节目）
 ```
 

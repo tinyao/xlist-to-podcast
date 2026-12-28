@@ -68,6 +68,7 @@ class Podcast(BaseModel):
     subscribe_url: str = ""  # deprecated, kept for backward compat
     subscribe_links: dict = Field(default_factory=dict)  # e.g. {"spotify": "https://...", "apple": "...", "xiaoyuzhou": "..."}
     is_active: bool = True
+    external: bool = False  # True: skip in default CI generation; feed rebuild still uses metadata
     created_at: datetime = Field(default_factory=_now)
     updated_at: datetime = Field(default_factory=_now)
 
