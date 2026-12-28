@@ -50,6 +50,36 @@ class PromptTest(unittest.TestCase):
         self.assertIn("20261220-主标题", prompt)
         self.assertIn("POST {raw}", prompt)
 
+    def test_ai_builders_prompts_keep_review_rules_from_2026_12_27(self):
+        writer = llm._load_prompt_template("prompts/tech-daily-v5.md", "zh")
+        editor = llm._load_prompt_template("prompts/edit-v1.md", "zh")
+        review = llm._load_prompt_template("prompts/review-v1.md", "zh")
+        factcheck = llm._load_prompt_template("prompts/factcheck-v1.md", "zh")
+        plan = llm._load_prompt_template("prompts/plan-v1.md", "zh")
+        panzi = llm._load_prompt_template("prompts/tech-daily.md", "zh")
+
+        self.assertNotIn("你只看到了文字", writer)
+        self.assertIn("视频至少看封面", writer)
+        self.assertIn("媒体说明或图片描述", writer)
+        self.assertIn("没有附上原文的链接", writer)
+        self.assertIn("同一串讨论", writer)
+        self.assertIn("五百多字", writer)
+        self.assertIn("单独一段，念一句标题", writer)
+        self.assertIn("单独写一行 `---`", writer)
+        self.assertIn("3000 到 4200 字", writer)
+
+        for text in (editor, review, factcheck):
+            self.assertIn("媒体说明或图片描述", text)
+        self.assertIn("五百多字", editor)
+        self.assertIn("同一串讨论", editor)
+        self.assertIn("同一串讨论", review)
+        self.assertIn("不要写得过长", review)
+        self.assertIn("没看过的媒体", factcheck)
+        self.assertIn("同一串讨论", plan)
+
+        self.assertNotIn("视频至少看封面", panzi)
+        self.assertNotIn("五百多字", panzi)
+
 
 class EditTest(unittest.TestCase):
     DRAFT = (
