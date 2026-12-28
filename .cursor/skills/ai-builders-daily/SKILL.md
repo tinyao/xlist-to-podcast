@@ -7,7 +7,12 @@ description: Use this before producing each AI Builders Daily episode: fetch, me
 
 这份 skill 是 AI Builders Daily 的完整制作流程。仓库 `tinyao/xlist-to-podcast` 只当作发布站：更新 `docs/ai-builders/` 下的节目文件和 RSS。不要再依赖仓库的 GitHub Actions 去抓 X、写稿或合成。
 
-写稿规则以本目录 `references/writing-rules.md` 为准。发布约定以 `references/publishing.md` 为准。这份 skill 同时由 Grok Bot 安装使用；仓库里的副本是版本追踪源。
+写稿按三步走，分别以本目录这三份文件为准：
+- `references/step1-select.md`：选题和 `plan.md`
+- `references/step2-write.md`：核对事实并写出草稿 `script.md`
+- `references/step3-edit.md`：冷眼审稿，产出终稿 `script.md`、`shownotes.md` 和节目标题
+
+发布约定以 `references/publishing.md` 为准。这份 skill 同时由 Grok Bot 安装使用；仓库里的副本是版本追踪源。
 
 ## 固定信息
 
@@ -31,19 +36,29 @@ description: Use this before producing each AI Builders Daily episode: fetch, me
 4. 写成 `posts.md`，格式见 `references/publishing.md`。
 5. 记录抓取窗口起止，并换算成北京时间告诉用户。
 
-### 2. 选题与补料
+### 2. 选题
 
-1. 先做三位选题编辑的独立投票：每人只看 `posts.md`，互相不商量，各自排出选题单和深聊提名。投票时不要附外链原文，避免长文话题被额外抬高。
-2. 按 `references/writing-rules.md` 合并三份投票，写出本地 `plan.md`。
-3. 对入选帖子：下载并查看图片；视频至少看封面，封面不够再看视频。
-4. 深聊话题额外回捞：原帖、引用/回复、同 thread、外链长文。把补到的材料并进写稿素材。外链原文只留在本地工作目录。
+1. 读取 `references/step1-select.md`。
+2. 先做三位选题编辑的独立投票：每人只看 `posts.md` 和最近几期标题，互相不商量，各自排出选题单和深聊提名。投票时不要附外链原文，避免长文话题被额外抬高。
+3. 按 `references/step1-select.md` 合并三份投票，写出本地 `plan.md`。
 
-### 3. 写稿
+### 3. 补料
 
-1. 读取 `references/writing-rules.md`，根据 `posts.md`、投票结果、已查看的媒体和往期节目，写出本地 `plan.md`、`script.md`、`shownotes.md`，以及节目标题。
+1. 对入选帖子：下载并查看图片；视频至少看封面，封面不够再看视频。
+2. 深聊话题额外回捞：原帖、引用/回复、同 thread、外链长文。把补到的材料并进写稿素材。外链原文只留在本地工作目录。
+3. 选题阶段没有看过的原文，不要拿来改 `plan.md` 的排序；原文只决定入选话题能讲多深。
+
+### 4. 写稿
+
+1. 读取 `references/step2-write.md`，根据 `plan.md`、`posts.md`、已查看的媒体、已读原文和往期节目，写出草稿 `script.md`。
 2. 往期文稿只用来查重和衔接，不要模仿它们的句式。
 
-### 4. 音频
+### 5. 审稿
+
+1. 读取 `references/step3-edit.md`，对草稿做独立冷眼审稿。
+2. 产出终稿 `script.md`、`shownotes.md`，以及节目标题。标题写入本地 `title.txt`，发布时写入 `episode.json` 的 `title`。
+
+### 6. 音频
 
 1. 合成前先让用户选音色；用户没改口时推荐清澈梓梓 2.0。
 2. 按自然段分开合成。单段超过大约 210 字时，脚本会在句号处拆开。
@@ -61,7 +76,7 @@ python .cursor/skills/ai-builders-daily/scripts/stitch_audio.py \
 
 3. 合成后把稿子和音频先给用户听。未确认前不上传、不开发布 PR。
 
-### 5. 发布
+### 7. 发布
 
 1. 用户确认后，上传音频并核对公开 URL：
 

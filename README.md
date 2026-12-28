@@ -9,7 +9,7 @@
 - `docs/ai-builders/`：GitHub Pages 上的 feed、封面、节目文本和索引
 - `scripts/rebuild_feed.py`：从已提交的 `episode.json` 重建 `feed.xml`、`episodes/index.json` 和 `index.html`
 - `evals/`：文稿质量评测
-- `.cursor/skills/ai-builders-daily/`：每期制作 skill（抓取、写稿、合成、上传、发布）
+- `.cursor/skills/ai-builders-daily/`：每期制作 skill（抓取、三步写稿、合成、上传、发布）
 
 音频托管在阿里云 OSS，不进 git。
 
@@ -39,4 +39,5 @@ python scripts/rebuild_feed.py --podcast ai-builders
 pip install -r requirements.txt
 python -m pytest
 python scripts/validate_docs.py
+python -m evals.run check --run NAME --dates YYYY-MM-DD
 ```

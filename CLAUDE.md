@@ -9,8 +9,9 @@ pip install -r requirements.txt
 python scripts/rebuild_feed.py --podcast ai-builders
 python -m pytest
 python scripts/validate_docs.py
-python -m evals.run gen --run NAME [--dates ...]
+python -m evals.run check --run NAME [--dates ...]
 python -m evals.run score --run NAME [--dates ...]
+python -m evals.run calibrate
 ```
 
 Episode production commands live in `.cursor/skills/ai-builders-daily/SKILL.md`.
@@ -37,7 +38,9 @@ evals/ scores script quality
 ├── evals/                        # Script quality evals
 ├── .cursor/skills/ai-builders-daily/
 │   ├── SKILL.md
-│   ├── references/writing-rules.md
+│   ├── references/step1-select.md
+│   ├── references/step2-write.md
+│   ├── references/step3-edit.md
 │   ├── references/publishing.md
 │   └── scripts/                  # synthesize, stitch, upload, prepare
 └── .github/workflows/validate-publish.yml
@@ -75,3 +78,5 @@ Cover URLs use `https://xlist-podcast.oss-cn-beijing.aliyuncs.com/ai-builders/co
 - **Fetched external article full-text must NEVER be committed to this public repository.** Article text may be used locally while writing, then discarded.
 - Do not commit mp3 files.
 - `evals/` and `references/声动早咖啡/` stay in the repo as evaluation material.
+- Script writing uses the 3-step prompts in `.cursor/skills/ai-builders-daily/references/step1-select.md`, `step2-write.md`, and `step3-edit.md`.
+- `python -m evals.run check` scores local 3-step outputs under `data/evals/{run}/{date}/` with no API keys. `score` and `calibrate` keep the LLM rubric and need a configured model backend.

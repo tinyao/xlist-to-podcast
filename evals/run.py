@@ -1,23 +1,28 @@
 """
-文稿评测：用固定素材生成文稿，再用硬检查 + LLM 评审打分。
+文稿评测：对三步写稿流程的产出做硬检查，并在配置了模型后端时跑 LLM 评审。
 
-  python -m evals.run gen   --run v1 [--dates 2026-12-18 ...]   # 生成文稿
-  python -m evals.run score --run v1 [--dates ...]              # 评分
-  python -m evals.run calibrate                                 # 校准文风评审：旧稿应不及格，参考节目应及格
+  python -m evals.run check --run v1-3step [--dates 2026-12-18 ...]  # 离线硬检查，不需要 API key
+  python -m evals.run score --run v1-3step [--dates ...]             # 硬检查 + LLM 评审
+  python -m evals.run calibrate                                      # 校准文风评审：旧稿应不及格，参考节目应及格
 
-结果写入 data/evals/{run}/。达标标准见 verdict()。
+三步流程把产出写到 data/evals/{run}/{date}/script.md、shownotes.md、title.txt。
+也兼容旧的 data/evals/{run}/{date}.txt（带 <script>/<shownotes>/<title> 标签）。
+达标标准见 verdict()。
 """
+from __future__ import annotations
+
 import argparse
 import json
 import logging
+import os
 import re
+import shutil
+import subprocess
+import urllib.error
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
-
-from app.services import links, llm
-from app.services.twitter import FetchResult
-from app.storage import Episode
 
 ROOT = Path(__file__).resolve().parent
 CASES = ROOT / "cases"
@@ -26,12 +31,38 @@ REFERENCE_DIR = ROOT.parent / "references/声动早咖啡"
 SHOW = "AI Builders Daily"
 DEV = ["2026-11-30", "2026-12-18", "2026-12-20", "2026-12-21", "2026-12-23"]
 WORKERS = 5
+logger = logging.getLogger(__name__)
 
 AUDIENCE = """听众是想和 AI 一线保持同步的从业者：工程师、产品经理、创业者。他们关心 AI builders 在做什么、怎么做、学到了什么，不关心网红自媒体。
 节目挑三类内容：
 - news：圈内热议的新闻
 - product：有趣或值得关注的产品、功能发布
 - insight：有趣或值得关注的观点、洞察、一线实践"""
+
+SLOP_PATTERNS = (
+    "有意思的是",
+    "值得注意的是",
+    "有一个细节",
+    "他说得很直接",
+    "每一条都很具体",
+    "这件事值得展开聊聊",
+    "放在一起看",
+    "引发热议",
+    "被大量转发",
+    "很多人都在谈",
+)
+JARGON = (
+    "护城河",
+    "范式",
+    "拐点",
+    "赛道",
+    "赋能",
+    "闭环",
+    "底层逻辑",
+    "重新定义",
+    "杠杆",
+    "沉淀",
+)
 
 
 # ── 素材 ─────────────────────────────────────────────────────────────────────
@@ -40,23 +71,57 @@ def posts(day: str) -> str:
     return (CASES / f"{day}.md").read_text(encoding="utf-8")
 
 
-def material(day: str) -> str:
-    """推文 + 链接原文。原文只缓存在本地，保证各轮用同一份，也不把别人的文章提交进仓库。"""
+def material(day: str, fetch: bool = False) -> str:
+    """推文 + 本地缓存的链接原文。硬检查默认不联网；原文只缓存在本地，不进仓库。"""
     path = OUT / "articles" / f"{day}.md"
-    if not path.exists():
+    if fetch and not path.exists():
+        articles = fetch_articles(posts(day))
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(links.fetch_articles(posts(day)), encoding="utf-8")
-    articles = path.read_text(encoding="utf-8")
-    return f"{posts(day)}\n\n{links.HEADING}\n\n{articles}" if articles else posts(day)
+        path.write_text(articles, encoding="utf-8")
+    articles = path.read_text(encoding="utf-8") if path.exists() else ""
+    heading = "===== 以下是 posts 里的链接所指向的原文 ====="
+    return f"{posts(day)}\n\n{heading}\n\n{articles}" if articles else posts(day)
+
+
+def fetch_articles(posts_text: str) -> str:
+    """尽力读取 posts 里的公开外链。失败的链接跳过，不阻断评测。"""
+    urls = []
+    seen = set()
+    for url in re.findall(r"https?://[^\s)\]>\"]+", posts_text):
+        url = url.rstrip(".,;，。")
+        host = re.sub(r"^www\.", "", re.sub(r"^https?://", "", url).split("/")[0].lower())
+        if any(host == h or host.endswith("." + h) for h in (
+            "x.com", "twitter.com", "t.co", "twimg.com", "youtube.com", "youtu.be",
+            "spotify.com", "podcasts.apple.com",
+        )):
+            continue
+        if url not in seen:
+            seen.add(url)
+            urls.append(url)
+    blocks = []
+    for url in urls[:12]:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; eval-reader/1.0)"})
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                raw = resp.read(400_000).decode("utf-8", "replace")
+        except (urllib.error.URLError, TimeoutError, ValueError):
+            continue
+        text = re.sub(r"(?is)<(script|style|nav|footer|header|svg|noscript|form)\b.*?</\1>", " ", raw)
+        text = " ".join(re.sub(r"(?s)<[^>]+>", " ", text).split())
+        if len(text) < 800:
+            continue
+        blocks.append(f"[article {len(blocks) + 1}]\nurl: {url}\ncontent: {text[:12000]}")
+    return "\n\n".join(blocks)
 
 
 def tag(raw: str, name: str) -> str:
-    return llm._extract_tag(raw, name)
+    match = re.search(rf"<{name}>(.*?)</{name}>", raw, re.DOTALL)
+    return match.group(1).strip() if match else ""
 
 
-def ask_json(prompt: str, model: str = "opus") -> dict:
-    raw = llm._generate_via_claude_cli(prompt + "\n\n只输出一个 JSON 对象，不要代码块，不要其他文字。", model=model)
-    return json.loads(raw[raw.index("{"):raw.rindex("}") + 1], strict=False)
+def spoken_units(text: str) -> int:
+    """念起来的长度：一个汉字算 1，一个英文单词或数字算 1。"""
+    return len(re.findall(r"[\u4e00-\u9fff]|[A-Za-z0-9.\-]+", text))
 
 
 def reference_text(prefix: str, limit: int = 5000) -> str:
@@ -67,85 +132,245 @@ def reference_text(prefix: str, limit: int = 5000) -> str:
     return text[:text.rindex("。") + 1]
 
 
-# ── 生成 ─────────────────────────────────────────────────────────────────────
+# ── 读取产出 ─────────────────────────────────────────────────────────────────
 
-def generate(run: str, days: list[str], prompt_file: str, edit_prompt_file: str) -> None:
-    out = OUT / run
-    out.mkdir(parents=True, exist_ok=True)
-
-    def one(day: str, previous: str = "") -> str:
-        text = material(day)
-        recent = []
-        if previous:
-            prev_day = date.fromisoformat(day) - timedelta(days=1)
-            recent = [Episode(podcast_id="eval", date=prev_day, title=tag(previous, "title"), script=tag(previous, "script"))]
-        count = len(re.findall(r"^\[tweet \d+\]", text, re.M))
-        raw = llm._draft(FetchResult(count, text), SHOW, "zh", date.fromisoformat(day), "daily", "", prompt_file, recent)
-        if edit_prompt_file:
-            (out / f"{day}.draft.txt").write_text(raw, encoding="utf-8")
-            raw = llm._edit(raw, FetchResult(count, text), SHOW, edit_prompt_file)
-        (out / f"{day}.txt").write_text(raw, encoding="utf-8")
-        print("generated", day, len(tag(raw, "script")), tag(raw, "title"), flush=True)
-        return raw
-
-    def chain(group: list[str]) -> None:
-        previous = ""
-        for day in group:
-            previous = one(day, previous)
-
-    # 连续日期串行生成，把前一天的稿子当作往期文稿，以检验是否重复
-    groups: list[list[str]] = []
-    for day in sorted(days):
-        if groups and date.fromisoformat(day) - date.fromisoformat(groups[-1][-1]) == timedelta(days=1):
-            groups[-1].append(day)
-        else:
-            groups.append([day])
-    with ThreadPoolExecutor(WORKERS) as ex:
-        list(ex.map(chain, groups))
+def pack_raw(script: str, notes: str, title: str) -> str:
+    return f"<title>{title}</title>\n<script>\n{script}\n</script>\n<shownotes>\n{notes}\n</shownotes>"
 
 
-def spoken_units(text: str) -> int:
-    """念起来的长度：一个汉字算 1，一个英文单词或数字算 1。"""
-    return len(re.findall(r"[\u4e00-\u9fff]|[A-Za-z0-9.\-]+", text))
+def load_raw(run: str, day: str) -> str:
+    """读取一期产出。优先三步流程目录，其次旧的 {date}.txt。"""
+    folder = OUT / run / day
+    script_path = folder / "script.md"
+    if script_path.exists():
+        notes_path = folder / "shownotes.md"
+        title_path = folder / "title.txt"
+        script = script_path.read_text(encoding="utf-8").strip()
+        notes = notes_path.read_text(encoding="utf-8").strip() if notes_path.exists() else ""
+        title = title_path.read_text(encoding="utf-8").strip() if title_path.exists() else ""
+        return pack_raw(script, notes, title)
+    legacy = OUT / run / f"{day}.txt"
+    if legacy.exists():
+        return legacy.read_text(encoding="utf-8")
+    raise FileNotFoundError(f"missing eval output for {run} {day}")
+
+
+def previous_raw(run: str, day: str) -> str:
+    prev = (date.fromisoformat(day) - timedelta(days=1)).isoformat()
+    try:
+        return load_raw(run, prev)
+    except FileNotFoundError:
+        return ""
+
+
+# ── 模型后端 ─────────────────────────────────────────────────────────────────
+
+def backend_name() -> str:
+    if os.environ.get("EVAL_LLM_BACKEND"):
+        return os.environ["EVAL_LLM_BACKEND"]
+    if shutil.which("claude"):
+        return "claude"
+    if os.environ.get("OPENROUTER_API_KEY"):
+        return "openrouter"
+    if os.environ.get("OPENAI_API_KEY"):
+        return "openai"
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        return "anthropic"
+    return ""
+
+
+def require_backend() -> str:
+    name = backend_name()
+    if not name:
+        raise SystemExit(
+            "没有可用的模型后端。硬检查请用 python -m evals.run check；"
+            "score / calibrate 需要 claude CLI，或 OPENROUTER_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY。"
+        )
+    return name
+
+
+def ask_json(prompt: str, model: str = "opus") -> dict:
+    raw = generate_text(prompt + "\n\n只输出一个 JSON 对象，不要代码块，不要其他文字。", model=model)
+    return json.loads(raw[raw.index("{"):raw.rindex("}") + 1], strict=False)
+
+
+def generate_text(prompt: str, model: str = "opus") -> str:
+    name = require_backend()
+    if name == "claude":
+        return _generate_via_claude_cli(prompt, model=model)
+    if name == "openrouter":
+        mapped = {"opus": "anthropic/claude-opus-4.6", "sonnet": "anthropic/claude-sonnet-4.6"}.get(model, model)
+        return _generate_via_openai_compat(
+            prompt,
+            base_url="https://openrouter.ai/api/v1",
+            api_key=os.environ["OPENROUTER_API_KEY"],
+            model=mapped,
+        )
+    if name == "openai":
+        mapped = {"opus": "gpt-4.1", "sonnet": "gpt-4.1-mini"}.get(model, model)
+        return _generate_via_openai_compat(
+            prompt,
+            base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+            api_key=os.environ["OPENAI_API_KEY"],
+            model=mapped,
+        )
+    if name == "anthropic":
+        mapped = {"opus": "claude-opus-4-6", "sonnet": "claude-sonnet-4-6"}.get(model, model)
+        return _generate_via_anthropic(prompt, model=mapped)
+    raise SystemExit(f"未知模型后端: {name}")
+
+
+def _generate_via_claude_cli(prompt: str, model: str = "opus") -> str:
+    claude_path = shutil.which("claude")
+    if not claude_path:
+        raise RuntimeError("Claude CLI not found")
+    env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
+    proc = subprocess.run(
+        [
+            claude_path, "-p", "--model", model, "--max-turns", "1",
+            "--output-format", "text", "--no-session-persistence", "--tools", "",
+        ],
+        input=prompt,
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=1200,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.strip() or "claude CLI failed")
+    return proc.stdout.strip()
+
+
+def _generate_via_openai_compat(prompt: str, base_url: str, api_key: str, model: str) -> str:
+    payload = json.dumps({
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        base_url.rstrip("/") + "/chat/completions",
+        data=payload,
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=300) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return data["choices"][0]["message"]["content"]
+
+
+def _generate_via_anthropic(prompt: str, model: str) -> str:
+    payload = json.dumps({
+        "model": model,
+        "max_tokens": 8000,
+        "messages": [{"role": "user", "content": prompt}],
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.anthropic.com/v1/messages",
+        data=payload,
+        headers={
+            "x-api-key": os.environ["ANTHROPIC_API_KEY"],
+            "anthropic-version": "2023-06-01",
+            "Content-Type": "application/json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=300) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return "".join(part.get("text", "") for part in data.get("content", []))
 
 
 # ── 硬检查 ───────────────────────────────────────────────────────────────────
 
-def check(raw: str, day: str) -> list[str]:
-    """返回硬性问题列表，空列表表示通过。"""
-    script, notes, title = (tag(raw, n) for n in ("script", "shownotes", "title"))
-    source = material(day)
-    items = [s.strip() for s in re.split(r"(?m)^---$", script) if s.strip()]
+def split_items(script: str) -> list[str]:
+    return [s.strip() for s in re.split(r"(?m)^---$", script) if s.strip()]
+
+
+def lead_item(script: str) -> str:
+    items = split_items(script)
+    for item in items[1:]:
+        if item.startswith("今天的深聊") or re.match(r"下面是.{1,2}条快讯", item):
+            continue
+        return item
+    return ""
+
+
+def check_parts(script: str, notes: str, title: str, day: str, source: str | None = None) -> list[str]:
+    """返回硬性问题列表，空列表表示通过。不访问网络，不需要 API key。"""
+    source = source if source is not None else material(day, fetch=False)
+    items = split_items(script)
     problems = []
 
-    if not 2500 <= len(script) <= 5000:
+    if not 3000 <= len(script) <= 4200:
         problems.append(f"篇幅 {len(script)} 字")
-    if not script.startswith("嗨，各位。\n早上好。\n今天是 "):
+    month = str(int(day[5:7]))
+    day_num = str(int(day[8:10]))
+    expected_open = f"嗨，各位。\n早上好。\n今天是 {day[:4]}年{month}月{day_num}日"
+    expected_open_padded = f"嗨，各位。\n早上好。\n今天是 {day[:4]}年{day[5:7]}月{day[8:10]}日"
+    if not (script.startswith(expected_open) or script.startswith(expected_open_padded)):
         problems.append("开场不符")
+    if "欢迎收听 AI Builders Daily。" not in script[:120]:
+        problems.append("开场缺欢迎语")
     if not script.endswith(f"好了，这就是今天的 {SHOW}。感谢收听，我们明天早上见，拜拜。"):
         problems.append("告别语不符")
-    if re.search(r"<(script|shownotes|title)>", re.sub(r"<(script|shownotes|title)>.*?</\1>", "", raw, flags=re.S)):
-        problems.append("标签不完整")
-    if not title.startswith(day.replace("-", "")) or spoken_units(title.partition("-")[2]) > 30:
+    if re.search(r"(?m)^---$", script) is None:
+        problems.append("缺少 --- 分隔")
+
+    main_title = title.partition("-")[2]
+    if not title.startswith(day.replace("-", "") + "-") or not main_title or len(main_title) > 24:
         problems.append(f"标题不符: {title}")
+
+    if not notes:
+        problems.append("缺少 shownotes")
+    else:
+        for heading in ("## 今日摘要", "## 重点话题", "## 快讯", "## 值得阅读"):
+            if heading not in notes:
+                problems.append(f"shownotes 缺少 {heading}")
 
     quick = next((i for i, s in enumerate(items) if re.match(r"下面是.{1,2}条快讯", s)), len(items) - 1)
     main = [s for s in items[1:quick] if not s.startswith("今天的深聊")]
-    if not 3 <= len(main) <= 6:
+    if not 3 <= len(main) <= 4:
         problems.append(f"要闻 {len(main)} 条")
+    if main:
+        lead_len = len(main[0])
+        if not 550 <= lead_len <= 650:
+            problems.append(f"头条 {lead_len} 字")
     for s in main:
         head = s.split("\n")[0]
-        if spoken_units(head) < 5:
-            problems.append(f"标题句过短: {head}")
+        units = spoken_units(head)
+        if units < 8 or units > 20:
+            problems.append(f"标题句长度不符: {head}")
+        if not head.endswith("。") or "？" in head or "?" in head:
+            problems.append(f"标题句不是陈述句: {head}")
+        if "\n\n" not in s:
+            problems.append(f"标题句没有单独成段: {head}")
 
-    problems += llm._format_problems(script)
+    if any(s.startswith("今天的深聊") for s in items):
+        deep = next(s for s in items if s.startswith("今天的深聊"))
+        if not deep.startswith("今天的深聊，讲"):
+            problems.append("深聊开场不符")
+
+    if quick < len(items) - 1:
+        quick_items = items[quick:-1]
+        # 第一条快讯段包含引入句，后面每条快讯各占一段
+        quick_count = max(0, len(quick_items))
+        if not 2 <= quick_count <= 4:
+            problems.append(f"快讯 {quick_count} 条")
+    else:
+        problems.append("缺少快讯")
 
     if n := len(re.findall(r"不是[^。？！\n]{1,25}[，。]?\s*而是", script)):
-        if n > 1:
-            problems.append(f"「不是…而是…」{n} 次")
-    if m := re.search(r"https?://|@\w|[（(]|[*#]", script):
+        problems.append(f"「不是…而是…」{n} 次")
+    for phrase in SLOP_PATTERNS:
+        if phrase in script:
+            problems.append(f"套话: {phrase}")
+    for word in JARGON:
+        if word in script:
+            problems.append(f"套话: {word}")
+    if "信号" in script:
+        problems.append("套话: 信号")
+    if m := re.search(r"https?://|@\w|[（）()]|——|[*#]", script):
         problems.append(f"不适合朗读的符号: {m[0]}")
     for p in script.split("\n\n"):
+        if p.strip() == "---":
+            continue
         if len(p) > 260:
             problems.append(f"段落过长 {len(p)} 字: {p[:20]}")
 
@@ -155,6 +380,29 @@ def check(raw: str, day: str) -> list[str]:
         if url not in source and not (m and own.get(m[2]) == m[1].lower()):
             problems.append(f"链接无出处: {url}")
     return problems
+
+
+def check(raw: str, day: str) -> list[str]:
+    script, notes, title = (tag(raw, n) for n in ("script", "shownotes", "title"))
+    if re.search(r"<(script|shownotes|title)>", re.sub(r"<(script|shownotes|title)>.*?</\1>", "", raw, flags=re.S)):
+        extra = ["标签不完整"]
+    else:
+        extra = []
+    return extra + check_parts(script, notes, title, day)
+
+
+def check_run(run: str, days: list[str]) -> bool:
+    failed = 0
+    for day in days:
+        raw = load_raw(run, day)
+        problems = check(raw, day)
+        status = "PASS" if not problems else "FAIL"
+        print(f"{status} {day}")
+        for problem in problems:
+            print("  -", problem)
+        failed += bool(problems)
+    print(f"\n{len(days) - failed}/{len(days)} 硬检查通过")
+    return failed == 0
 
 
 # ── LLM 评审 ─────────────────────────────────────────────────────────────────
@@ -191,7 +439,7 @@ major：听众会因此得到错误信息。minor：不够严谨，但不误导�
 输出格式：{{"issues": [{{"quote": "稿子原句", "problem": "问题", "evidence": "posts 里的原文或‘无’", "severity": "major|minor"}}]}}
 
 <posts>
-{material(day)}
+{material(day, fetch=True)}
 </posts>
 
 <播客稿>
@@ -215,7 +463,6 @@ def judge_editorial(raw: str, day: str, previous: str = "") -> dict:
 
 
 def _judge_editorial_once(raw: str, day: str, previous: str = "") -> dict:
-    # 生成时会带上前一天的稿子、要求不重复，评审也必须知道前一天讲过什么
     context = f"""
 前一天的节目稿附在最后。前一天已经详细讲过的事，今天只用一两句补充新进展是对的，不算篇幅给少了；重复讲才要扣分。
 """ if previous else ""
@@ -311,19 +558,21 @@ def verdict(hard: list[str], facts: dict, editorial: dict, style: dict) -> list[
 
 
 def score(run: str, days: list[str]) -> bool:
-    out = OUT / run
-    raws = {d: (out / f"{d}.txt").read_text(encoding="utf-8") for d in days}
-
-    def previous(day: str) -> str:
-        path = out / f"{date.fromisoformat(day) - timedelta(days=1)}.txt"
-        return path.read_text(encoding="utf-8") if path.exists() else ""
+    require_backend()
+    raws = {d: load_raw(run, d) for d in days}
 
     with ThreadPoolExecutor(WORKERS) as ex:
         list(ex.map(gold_topics, days))
         jobs = {}
         for d, raw in raws.items():
-            jobs[d] = (ex.submit(judge_facts, raw, d), ex.submit(judge_editorial, raw, d, previous(d)), ex.submit(judge_style, tag(raw, "script")))
+            jobs[d] = (
+                ex.submit(judge_facts, raw, d),
+                ex.submit(judge_editorial, raw, d, previous_raw(run, d)),
+                ex.submit(judge_style, tag(raw, "script")),
+            )
         passed = 0
+        out = OUT / run
+        out.mkdir(parents=True, exist_ok=True)
         for d in days:
             facts, editorial, style = (j.result() for j in jobs[d])
             hard = check(raws[d], d)
@@ -344,6 +593,7 @@ def score(run: str, days: list[str]) -> bool:
 
 
 def calibrate() -> None:
+    require_backend()
     samples = {f"参考 {n}": reference_text(n) + "\n（节选到此为止，没有收尾不扣分）" for n in ("04", "05", "06")}
     for d in ("2026-05-20", "2026-05-21", "2026-05-24"):
         samples[f"旧稿 {d}"] = (ROOT.parent / f"docs/ai-builders/episodes/{d}/script.md").read_text(encoding="utf-8")
@@ -356,17 +606,14 @@ def calibrate() -> None:
 if __name__ == "__main__":
     logging.basicConfig(level=logging.ERROR)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["gen", "score", "calibrate"])
+    parser.add_argument("command", choices=["check", "score", "calibrate"])
     parser.add_argument("--run", default="latest")
     parser.add_argument("--dates", nargs="*", default=DEV)
-    parser.add_argument("--prompt", default="prompts/tech-daily-v5.md")
-    parser.add_argument("--edit-prompt", default="prompts/edit-v1.md")
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
-    llm.logger.setLevel(logging.INFO)  # 显示事实核查改了什么
-    if args.command == "gen":
-        generate(args.run, args.dates, args.prompt, args.edit_prompt)
-    elif args.command == "calibrate":
+    if args.command == "check":
+        raise SystemExit(0 if check_run(args.run, args.dates) else 1)
+    if args.command == "calibrate":
         calibrate()
     else:
         raise SystemExit(0 if score(args.run, args.dates) else 1)
