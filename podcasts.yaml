@@ -1,94 +1,14 @@
-# 播客配置文件
-# 每个播客对应一个 X (Twitter) List，每天自动生成一期音频节目。
-#
-# 字段说明：
-#   id              — 唯一标识，创建后不要修改
-#   name            — 播客名称
-#   description     — 播客简介
-#   twitter_list_url — X List 链接
-#   twitter_list_id  — X List 数字 ID
-#   voice           — TTS 音色（可选，默认 nova）
-#                     OpenAI: alloy / echo / fable / onyx / nova / shimmer
-#                     豆包: 火山引擎 voice_type（如 zh_female_wanqudashu_moon_bigtts）
-#   tts_provider    — TTS 引擎：openai / doubao，默认 openai（可选）
-#   language        — 语言：zh / en
-#   publish_hour    — 发布时间（北京时间，0-23）
-#   frequency       — 发布频率：daily（每天）/ weekly（每周），默认 daily（可选）
-#   publish_day     — 每周发布星期（0=周一..6=周日），仅 frequency=weekly 时生效（可选）
-#   prompt_file     — 自定义 prompt 模板文件路径（相对于仓库根目录，如 "prompts/tech-daily.md"）（可选，默认按 language 选择内置模板）
-#   edit_prompt_file — 编辑 prompt 文件路径，初稿写完后再审改一遍（可选）
-#   extra_prompt    — 补充 LLM 提示词，追加到默认 prompt 末尾（可选）
-#   cover_file      — 封面图路径（相对于仓库根目录 covers/ 目录）
-#   owner_name      — iTunes 播客所有者姓名（可选）
-#   owner_email     — iTunes 播客所有者邮箱（可选）
-#   category        — iTunes 分类，默认 "Technology"（可选）
-#   feishu_webhook  — 飞书群机器人 Webhook 地址，配置后生成新节目时自动推送通知（可选）
-#   subscribe_links — 多平台订阅链接（可选），支持的 key：spotify / apple / xiaoyuzhou
-#                     示例：
-#                       subscribe_links:
-#                         spotify: "https://open.spotify.com/show/xxx"
-#                         apple: "https://podcasts.apple.com/podcast/xxx"
-#                         xiaoyuzhou: "https://www.xiaoyuzhoufm.com/podcast/xxx"
-#   external        — true 时默认 GitHub Actions / `python -m generate` 跳过生成，
-#                     元数据仍用于 feed 重建。`--podcast <id>` 可手动强制生成（可选，默认 false）
-#
-# 示例：
-#   podcasts:
-#     - id: "my-podcast"
-#       name: "AI 日报"
-#       description: "每日 AI 科技动态"
-#       twitter_list_url: "https://x.com/i/lists/123456"
-#       twitter_list_id: "123456"
-#       voice: "nova"
-#       language: "zh"
-#       publish_hour: 8
-#       cover_file: "ai-daily.jpg"
-#       owner_name: "Your Name"
-#       owner_email: "you@example.com"
-#       category: "Technology"
+# Publish-station metadata for AI Builders Daily.
+# Episode production happens in .cursor/skills/ai-builders-daily/.
 
 podcasts:
   - id: "ai-builders"
     name: "AI Builders Daily"
     description: "每天10分钟，从X（Twitter）上AI圈最活跃的开发者、实践者、创始人和投资人的推文中，筛选当天最值得关注的信号。该播客由程序 + AI 构建，全自动更新。"
-    twitter_list_url: "https://x.com/i/lists/2007466263661232466"
-    twitter_list_id: "2007466263661232466"
-    voice: "nova"
     language: "zh"
-    prompt_file: "prompts/tech-daily-v5.md"
-    edit_prompt_file: "prompts/edit-v1.md"
-    publish_hour: 7
-    cover_file: "ai-daily.jpg"
     owner_name: "Ryan Yao"
     owner_email: "hi@zao.im"
     category: "Technology"
     subscribe_links:
       spotify: "https://open.spotify.com/show/2XWstEer4GWhVg6GCGBOo2"
       xiaoyuzhou: "https://www.xiaoyuzhoufm.com/podcast/69a8f097f44c14356ad7f22e"
-    external: true
-  - id: "panzi-weekly"
-    name: "Panzi Weekly"
-    description: "每周一喵，聊聊矿圈这周发生的大事。冷却技术、能源格局、AI转型、竞品动向。"
-    twitter_list_url: "https://x.com/i/lists/1969974026086052333"
-    twitter_list_id: "1969974026086052333"
-    voice: "nova"
-    language: "zh"
-    prompt_file: "prompts/tech-daily.md"
-    publish_hour: 8
-    frequency: weekly
-    publish_day: 0
-    extra_prompt: |
-      特别关注以下竞品账号的动态，如有相关内容请单独作为重点 segment 展开：
-      - @GigaEnergy_（Giga Energy）
-      - @Heatcore_tech（Heat Core）
-      - @hashhousetech（Hash House）
-      - @fboxdata（FBox）
-      - @_Green_Hash（Green Hash）
-      对竞品相关内容，请做简介，必要的情况分析其战略意图。
-    cover_file: "panzi-weekly.jpg"
-    owner_name: "Ryan Yao"
-    owner_email: "hi@zao.im"
-    category: "Technology"
-    subscribe_links:
-      spotify: "https://open.spotify.com/show/357HsPQRC51bKsSyBA0zjQ"
-      xiaoyuzhou: "https://www.xiaoyuzhoufm.com/podcast/69a917b14ed07e226448743f"

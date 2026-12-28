@@ -1,0 +1,2 @@
+# Skill scripts use the Python standard library plus ffmpeg/ffprobe on PATH.
+# No extra Python packages are required for synthesize, stitch, upload, or prepare.
