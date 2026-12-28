@@ -17,10 +17,10 @@
 
 确认发布前，这些文件留在本地工作目录：
 
-- `plan.md`：三位编辑投票合并后的策划单
-- `script.md`：朗读稿
-- `shownotes.md`：节目说明
-- 节目标题：写入 `episode.json` 的 `title`
+- `plan.md`：三位编辑投票合并后的策划单，见 `step1-select.md`
+- `script.md`：朗读稿。第二步写草稿，第三步审成终稿
+- `shownotes.md`：节目说明，第三步产出
+- 节目标题：第三步写入本地 `title.txt`，发布时写入 `episode.json` 的 `title`
 
 ## episode.json
 
