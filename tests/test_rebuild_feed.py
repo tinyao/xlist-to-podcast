@@ -254,10 +254,8 @@ class RebuildFeedLiveDocsTest(unittest.TestCase):
             self.assertEqual(before_cover, after_cover)
             self.assertEqual(after_feed.count("<item>"), 30)
             guid = ET.fromstring(after_feed).find("./channel/item/guid")
-            self.assertEqual(
-                guid.text,
-                "https://xlist-podcast.oss-cn-beijing.aliyuncs.com/ai-builders/episodes/2026-12-27/audio.mp3",
-            )
+            latest = json.loads(after_index)[0]
+            self.assertEqual(guid.text, latest["audio_url"])
 
 
 if __name__ == "__main__":

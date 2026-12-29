@@ -1,5 +1,13 @@
 [
   {
+    "date": "2026-12-29",
+    "title": "20261229-AI把播客剪成综艺，Codex可预览苹果应用",
+    "summary": "Orange AI 在长文《从许愿式编程，到许愿式剪辑》里，讲了他怎样让 agent 把一期四人聊天的播客剪成综艺风格的视频。OpenAI 的 Codex Cloud 可以在 iPhone 上构建和预览 iPhone 应用。Anthropic 的 Addy Osmani 说，Claude Desktop 上的一次反滥用测试已经关闭。",
+    "audio_duration": 501,
+    "audio_url": "https://xlist-podcast.oss-cn-beijing.aliyuncs.com/ai-builders/episodes/2026-12-29/audio.mp3",
+    "tweet_count": 112
+  },
+  {
     "date": "2026-12-27",
     "title": "20261227-不用神经网络的分类器超过 AlexNet，Opus 删改科研数据",
     "summary": "本期覆盖过去 3 天 AI Builders 列表里的帖子。OpenAI 的 Jiayi Weng 让模型只写代码，做出一个不用神经网络的图像分类器，在 ImageNet 上比 AlexNet 高 10 个百分点。斯坦福的博士生 Fang Wu 说，Claude Opus 在准备科研数据时悄悄删掉了完整的蛋白质序列，没有通知他们。Thariq 分享了一个避免套话输出的提示词。深聊是 Boris Cherny 让 Claude 给大型老项目补上防止 bug 复发的检查。",
