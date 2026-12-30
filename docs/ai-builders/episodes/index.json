@@ -1,5 +1,13 @@
 [
   {
+    "date": "2026-12-30",
+    "title": "20261230-T3 Code恐被苹果下架，卸载Claude风波",
+    "summary": "T3 Code 的 CEO Theo 说，苹果审核确认商标问题已经解决，但又提出两个新问题并阻止发布，T3 Code 24 小时内可能被 App Store 下架，之后他重新提交了审核。Box 的 CEO Aaron Levie 说，写代码不再是软件开发里最慢的一环，规划和交付成了新的瓶颈。OpenAI 的 Jiayi Weng 用 365 字节的 Python 代码，让宇树的机器手接住并转动一支笔。",
+    "audio_duration": 518,
+    "audio_url": "https://xlist-podcast.oss-cn-beijing.aliyuncs.com/ai-builders/episodes/2026-12-30/audio.mp3",
+    "tweet_count": 140
+  },
+  {
     "date": "2026-12-29",
     "title": "20261229-AI把播客剪成综艺，Codex可预览苹果应用",
     "summary": "Orange AI 在长文《从许愿式编程，到许愿式剪辑》里，讲了他怎样让 agent 把一期四人聊天的播客剪成综艺风格的视频。OpenAI 的 Codex Cloud 可以在 iPhone 上构建和预览 iPhone 应用。Anthropic 的 Addy Osmani 说，Claude Desktop 上的一次反滥用测试已经关闭。",
