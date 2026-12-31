@@ -13,7 +13,7 @@
       <link>https://podcast.zao.im/ai-builders</link>
     </image>
     <language>zh</language>
-    <lastBuildDate>Wed, 30 Dec 2026 00:37:31 +0000</lastBuildDate>
+    <lastBuildDate>Thu, 31 Dec 2026 00:10:29 +0000</lastBuildDate>
     <itunes:author>Ryan Yao</itunes:author>
     <itunes:category text="Technology"/>
     <itunes:explicit>no</itunes:explicit>
@@ -23,6 +23,46 @@
     </itunes:owner>
     <itunes:summary>每天10分钟，从X（Twitter）上AI圈最活跃的开发者、实践者、创始人和投资人的推文中，筛选当天最值得关注的信号。该播客由程序 + AI 构建，全自动更新。</itunes:summary>
     <itunes:type>episodic</itunes:type>
+    <item>
+      <title>20261231-SpaceX被指用Claude训Grok，马斯克回应</title>
+      <description>## 今日摘要
+纽约时报报道，SpaceX 的工程师一年多来用 Anthropic 的 Claude 训练 Grok，马斯克回应说报道是半真半假，并说是他本人短暂切断了 SpaceX 和 Tesla 对 Anthropic 的使用。T3 Code 的 CEO Theo 说，T3 Code 在截止前重新获得了苹果批准。他还说，从 12 月 23 日起，T3 Code 里多数 prompt 由 agent 发出。深聊讲 Lenny Rachitsky 怎样用卧室摄像头和 Oura 戒指给自己做了一个睡眠教练。
+
+## 重点话题
+- 纽约时报报道 SpaceX 用 Claude 训练 Grok：报道援引员工说法，SpaceX 的工程师曾悄悄用 Anthropic 的 AI 训练 Grok，Anthropic 高层得知后向 SpaceX 提出意见，随后两家公司的员工失去了 Claude 的访问权限。马斯克说 Grok 用大约 130 万亿 token 训练，少量 Anthropic 的编程示例无关紧要，Tesla 上周和 Anthropic 签了长期使用协议。
+- T3 Code 重新获得苹果批准：昨天 Theo 说 T3 Code 24 小时内可能被下架。今天早上 7 点 05 分，他说正好赶在截止前，T3 Code 再次获得 App Store 批准，截图显示 2.6.3 版本已获批准。
+- T3 Code 多数 prompt 由 agent 发出：Theo 说从 12 月 23 日起如此。图表显示，最新一天 agent 之间每天 1320 万条消息，人发出的 prompt 每天 1010 万条。他还说 12 月到目前为止处理了超过 1.5 千万亿 token。
+- agent 的记忆和历史功能：Theo 引用 Tim Sweeney 关掉 history 的帖子说，Claude Code 和 Codex 里的 memory 和 history 功能大多是负面的，他几个月前都关了。
+- 深聊，Lenny Rachitsky 的睡眠教练：他结合 Oura 数据和一个 30 美元的本地摄像头，每天早上给出回顾和建议。他说 Oura 常把他的入睡时间判断早 30 到 45 分钟，摄像头通过床区域内的运动和声音判断入睡时间。
+
+## 快讯
+- Vercel 的 CEO Guillermo Rauch 说，个人计算正在进入类似 Gentoo 的时代，软件由 coding agent 按每个人的需要构建、验证和加固。
+- swyx 在 Gergely Orosz 的访谈里介绍 AI Systems Engineering，把 AI 工程的限制分为智能、上下文、效率和吞吐量四类。
+- Greg Isenberg 发布 AI agent 安全快速指南，列出 10 条规则，包括给 agent 单独的账号和权限、从只读开始、只在一个文件夹里工作。
+
+## 值得阅读
+- [Lenny 介绍自己做的睡眠教练](https://x.com/lennysan/status/2138372824377208851)：结合 Oura 数据和卧室里的本地摄像头，回复里他详细讲了摄像头怎样判断入睡时间。
+- [Theo 说 T3 Code 再次获得 App Store 批准](https://x.com/theo/status/2138411181249593784)：正好赶在截止前。
+- [Theo 说 T3 Code 多数 prompt 由 agent 发出](https://x.com/theo/status/2138081478995300518)：从 12 月 23 日起。
+- [Theo 谈 agent 的 memory 和 history 功能](https://x.com/theo/status/2138397215387447458)：他说这两个功能大多是负面的。
+- [Orange AI 引用纽约时报关于蒸馏的报道摘要](https://x.com/oran_ge/status/2138406436346658996)：SpaceX 用 Claude 训练 Grok 的报道要点。
+- [lauren 转发马斯克对纽约时报报道的回应](https://x.com/poteto/status/2138340253442392234)：马斯克说是他本人短暂切断了 SpaceX 和 Tesla 对 Anthropic 的使用。
+- [Guillermo Rauch 谈 Gentoo 式的个人计算](https://x.com/rauchg/status/2138091180613398757)：软件由 coding agent 按个人需要构建。
+- [swyx 介绍 AI Systems Engineering](https://x.com/swyx/status/2138376309608955908)：四个限制。
+- [Greg Isenberg 的 AI agent 安全指南](https://x.com/gregisenberg/status/2138353421724041677)：10 条规则。
+</description>
+      <guid isPermaLink="false">https://xlist-podcast.oss-cn-beijing.aliyuncs.com/ai-builders/episodes/2026-12-31/audio.mp3</guid>
+      <enclosure url="https://xlist-podcast.oss-cn-beijing.aliyuncs.com/ai-builders/episodes/2026-12-31/audio.mp3" length="9358508" type="audio/mpeg"/>
+      <pubDate>Thu, 31 Dec 2026 00:10:28 +0000</pubDate>
+      <itunes:duration>585</itunes:duration>
+      <itunes:summary>## 今日摘要
+纽约时报报道，SpaceX 的工程师一年多来用 Anthropic 的 Claude 训练 Grok，马斯克回应说报道是半真半假，并说是他本人短暂切断了 SpaceX 和 Tesla 对 Anthropic 的使用。T3 Code 的 CEO Theo 说，T3 Code 在截止前重新获得了苹果批准。他还说，从 12 月 23 日起，T3 Code 里多数 prompt 由 agent 发出。深聊讲 Lenny Rachitsky 怎样用卧室摄像头和 Oura 戒指给自己做了一个睡眠教练。
+
+## 重点话题
+- 纽约时报报道 SpaceX 用 Claude 训练 Grok：报道援引员工说法，SpaceX 的工程师曾悄悄用 Anthropic 的 AI 训练 Grok，Anthropic 高层得知后向 SpaceX 提出意见，随后两家公司的员工失去了 Claude 的访问权限。马斯克说 Grok 用大约 130 万亿 token 训练，少量 Anthropic 的编程示例无关紧要，Tesla 上周和 Anthropic 签了长期使用协议。
+- T3 Code 重新获得苹果</itunes:summary>
+      <itunes:episodeType>full</itunes:episodeType>
+    </item>
     <item>
       <title>20261230-T3 Code恐被苹果下架，卸载Claude风波</title>
       <description>## 今日摘要
@@ -1153,46 +1193,6 @@ Vercel 因第三方 AI 工具被入侵，导致客户环境变量遭未授权访
 
 ## 快讯
 - GPT Pro 或被悄悄更新，前端代码生成能力大幅跃升，甚至出现裁切图片代替写代码的“奖励</itunes:summary>
-      <itunes:episodeType>full</itunes:episodeType>
-    </item>
-    <item>
-      <title>20260419-设计文件化与Agent原生创业窗口</title>
-      <description>## 今日摘要
-Guillermo Rauch 提出设计正从工具变成自主能力，由agent在后台使用和维护。Aaron Levie 长文分析agent时代工程师岗位不会消失，反而会渗透进药企等传统行业。Greg Isenberg 发布agent-first创业路线图，认为万亿美元机会窗口已开，关键是垂直行业工作流知识而非代码本身。
-
-## 重点话题
-- **设计.md的诞生**：Guillermo Rauch 认为设计将变成一种标记文件，被agent读取和操作，全自动公司已经在出现
-- **工程师去哪了**：Aaron Levie 指出软件需求将从“人用”转向“agent用”，催生制药、银行等行业的全新工程岗位
-- **Agent-First创业窗口**：Greg Isenberg 描绘万亿美元机会，SaaS公司将退化为后端，agent原生公司将按效果收费
-
-## 快讯
-- Codex桌面端电脑操控：Hamel Husain 详解五大亮点，可无插件操作Slack等原生应用
-- Google Flow Music：ProducerAI更名并上线remix功能
-- Cursor安全分析：独立报告称搭配Opus 4.7后功能性和安全性最佳
-- Riley Brown 实践：晒出Codex + Opus 4.7 全栈配置，连接主流办公软件
-
-## 值得阅读
-- Guillermo Rauch 关于设计未来的推文：https://x.com/rauchg/status/2045553025188835806
-- Aaron Levie 关于软件工程师未来的长文：https://x.com/levie/status/2045616837787070695
-- Greg Isenberg 的 Agent-First 创业推演：https://x.com/gregisenberg/status/2045485535154647386
-- Hamel Husain 的 Codex 桌面端五大优势：https://x.com/HamelHusain/status/2045511988382744641
-- Riley Brown 的 Codex 工作流配置视频：https://x.com/rileybrown/status/2045308572951777479</description>
-      <guid isPermaLink="false">https://xlist-podcast.oss-cn-beijing.aliyuncs.com/ai-builders/episodes/2026-04-19/audio.mp3</guid>
-      <enclosure url="https://xlist-podcast.oss-cn-beijing.aliyuncs.com/ai-builders/episodes/2026-04-19/audio.mp3" length="10035360" type="audio/mpeg"/>
-      <pubDate>Sun, 19 Apr 2026 12:00:00 +0000</pubDate>
-      <itunes:duration>501</itunes:duration>
-      <itunes:summary>## 今日摘要
-Guillermo Rauch 提出设计正从工具变成自主能力，由agent在后台使用和维护。Aaron Levie 长文分析agent时代工程师岗位不会消失，反而会渗透进药企等传统行业。Greg Isenberg 发布agent-first创业路线图，认为万亿美元机会窗口已开，关键是垂直行业工作流知识而非代码本身。
-
-## 重点话题
-- **设计.md的诞生**：Guillermo Rauch 认为设计将变成一种标记文件，被agent读取和操作，全自动公司已经在出现
-- **工程师去哪了**：Aaron Levie 指出软件需求将从“人用”转向“agent用”，催生制药、银行等行业的全新工程岗位
-- **Agent-First创业窗口**：Greg Isenberg 描绘万亿美元机会，SaaS公司将退化为后端，agent原生公司将按效果收费
-
-## 快讯
-- Codex桌面端电脑操控：Hamel Husain 详解五大亮点，可无插件操作Slack等原生应用
-- Google Flow Music：ProducerAI更名并上线remix功能
-- Cursor安全分析：独</itunes:summary>
       <itunes:episodeType>full</itunes:episodeType>
     </item>
   </channel>

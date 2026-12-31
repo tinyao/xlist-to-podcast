@@ -1,5 +1,13 @@
 [
   {
+    "date": "2026-12-31",
+    "title": "20261231-SpaceX被指用Claude训Grok，马斯克回应",
+    "summary": "纽约时报报道，SpaceX 的工程师一年多来用 Anthropic 的 Claude 训练 Grok，马斯克回应说报道是半真半假，并说是他本人短暂切断了 SpaceX 和 Tesla 对 Anthropic 的使用。T3 Code 的 CEO Theo 说，T3 Code 在截止前重新获得了苹果批准。他还说，从 12 月 23 日起，T3 Code 里多数 prompt 由 agent 发出。深聊讲 Lenny Rachitsky 怎样用卧室摄像头和 Oura 戒指给自己做了一个睡眠教练。",
+    "audio_duration": 585,
+    "audio_url": "https://xlist-podcast.oss-cn-beijing.aliyuncs.com/ai-builders/episodes/2026-12-31/audio.mp3",
+    "tweet_count": 129
+  },
+  {
     "date": "2026-12-30",
     "title": "20261230-T3 Code恐被苹果下架，卸载Claude风波",
     "summary": "T3 Code 的 CEO Theo 说，苹果审核确认商标问题已经解决，但又提出两个新问题并阻止发布，T3 Code 24 小时内可能被 App Store 下架，之后他重新提交了审核。Box 的 CEO Aaron Levie 说，写代码不再是软件开发里最慢的一环，规划和交付成了新的瓶颈。OpenAI 的 Jiayi Weng 用 365 字节的 Python 代码，让宇树的机器手接住并转动一支笔。",
