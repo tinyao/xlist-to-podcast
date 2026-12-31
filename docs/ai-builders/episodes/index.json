@@ -1,9 +1,9 @@
 [
   {
     "date": "2026-12-31",
-    "title": "20261231-SpaceX被指用Claude训Grok，马斯克回应",
-    "summary": "纽约时报报道，SpaceX 的工程师一年多来用 Anthropic 的 Claude 训练 Grok，马斯克回应说报道是半真半假，并说是他本人短暂切断了 SpaceX 和 Tesla 对 Anthropic 的使用。T3 Code 的 CEO Theo 说，T3 Code 在截止前重新获得了苹果批准。他还说，从 12 月 23 日起，T3 Code 里多数 prompt 由 agent 发出。深聊讲 Lenny Rachitsky 怎样用卧室摄像头和 Oura 戒指给自己做了一个睡眠教练。",
-    "audio_duration": 585,
+    "title": "20261231-SpaceX被指蒸馏Claude，马斯克反驳",
+    "summary": "纽约时报报道 SpaceX 用 Anthropic 的 Claude 训练 Grok，马斯克驳斥了这篇报道。swyx 把 agent 做不成事的原因归为四类，Guillermo Rauch 认为 coding agent 会为每个人定制软件。深聊讲 Lenny Rachitsky 自制的睡眠教练如何判断他什么时候睡着。",
+    "audio_duration": 558,
     "audio_url": "https://xlist-podcast.oss-cn-beijing.aliyuncs.com/ai-builders/episodes/2026-12-31/audio.mp3",
     "tweet_count": 129
   },
